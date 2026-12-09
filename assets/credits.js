@@ -328,6 +328,8 @@
     already_pro: 'You already have Pro.',
     plan_unavailable: 'Yearly billing isn’t available yet. Choose monthly.',
     rate_limited: 'Too many attempts. Wait a few minutes and try again.',
+    state_required: 'Choose your state first.',
+    bad_state: 'Choose a valid state.',
   };
 
   async function invokeBilling(body){
@@ -358,15 +360,15 @@
         description: (cfg.packCredits || 100) + ' credits',
         prefill: { email: (entitlement && entitlement.email) || '' },
         theme: { color: '#20BC59' },
-        handler: async () => {
+        handler: async (resp) => {
           for (let i = 0; i < 20; i++){
             const ent = await refresh();
             if (ent.credits > before) break;
             await new Promise((r) => setTimeout(r, 1500));
           }
-          resolve('paid');
+          resolve({ status: 'paid', paymentId: (resp && resp.razorpay_payment_id) || null });
         },
-        modal: { ondismiss: () => resolve('dismissed') },
+        modal: { ondismiss: () => resolve({ status: 'dismissed', paymentId: null }) },
       });
       rzp.open();
     });
@@ -384,11 +386,46 @@
         description: yearly ? 'Pro, yearly' : 'Pro, monthly',
         prefill: { email: (entitlement && entitlement.email) || '' },
         theme: { color: '#20BC59' },
-        handler: async () => { await waitForPro(); resolve('paid'); },
-        modal: { ondismiss: () => resolve('dismissed') },
+        handler: async (resp) => {
+          await waitForPro();
+          resolve({ status: 'paid', paymentId: (resp && resp.razorpay_payment_id) || null });
+        },
+        modal: { ondismiss: () => resolve({ status: 'dismissed', paymentId: null }) },
       });
       rzp.open();
     });
+  }
+
+  /* GST: the buyer's state (2-digit GST code) decides the tax split on INR
+   * payments. It's saved on the profile through the billing function. */
+  async function loadBillingState(){
+    const id = await userId();
+    if (!sb || !id) return null;
+    const { data } = await sb.from('profiles').select('billing_state').eq('user_id', id).maybeSingle();
+    return (data && data.billing_state) || null;
+  }
+
+  async function setBillingState(code){
+    await invokeBilling({ action: 'set_state', state: code });
+  }
+
+  /* Invoices are issued by the Razorpay webhook; Row Level Security returns
+   * only the signed-in buyer's own. */
+  async function listInvoices(){
+    await ready();
+    if (!sb || !(await userId())) return [];
+    const { data, error } = await sb.from('invoices')
+      .select('invoice_no, issued_at, total_minor, currency, kind')
+      .order('issued_at', { ascending: false }).order('id', { ascending: false }).limit(50);
+    if (error) throw new Error('Could not load invoices.');
+    return data || [];
+  }
+
+  async function invoiceForPayment(paymentId){
+    await ready();
+    if (!sb || !paymentId) return null;
+    const { data } = await sb.from('invoices').select('invoice_no').eq('razorpay_payment_id', paymentId).maybeSingle();
+    return (data && data.invoice_no) || null;
   }
 
   async function cancelPlan(){
@@ -414,6 +451,7 @@
     spendScreenshot, chargeVideo,
     canSignIn, userId, signInWithGoogle, sendMagicLink, signOut,
     startCheckout, buyCreditPack, cancelPlan, deleteAccount,
+    loadBillingState, setBillingState, listInvoices, invoiceForPayment,
     client: () => sb,
   };
 })();

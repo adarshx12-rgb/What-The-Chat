@@ -388,6 +388,18 @@ Plan: `docs/superpowers/plans/2026-10-06-credits-accounts-billing.md` (branch `f
 - **Local testing** needs Docker. The local Supabase stack is slimmed (only db/auth/rest/kong/mail; studio/realtime/storage/analytics/edge off) because Docker's 7.5 GB RAM is shared with the creator's Zenatlas containers. Stop it after testing (`npx supabase stop`).
 - **Email:** `support@textingstudio.com` via Cloudflare Email Routing (receive only); sign-in emails need Supabase custom SMTP (Resend).
 
+## GST checkout and invoices (December 9 2026)
+
+Spec `docs/superpowers/specs/2026-12-09-gst-invoices-design.md`, plan `docs/superpowers/plans/2026-12-09-gst-invoices.md`, setup in `DEPLOYMENT.md` > GST invoices.
+
+- **Prices:** INR is shown as "₹499 + GST" with the round total beside it ("₹589 incl. GST"); Razorpay charges ₹589 / ₹4,719 / ₹176 (58900 / 471900 / 17600 paise, creator chose round totals). USD prices are unchanged and carry no GST.
+- **Tax rules** (`supabase/functions/_shared/gst.ts`, `taxSplit()`): the amount paid includes GST; taxable = round(total / 1.18). INR → domestic, split by the buyer's state: seller state 35 (Andaman and Nicobar) → CGST + UTGST, other states → IGST. USD on an international card → export under LUT, no tax, place of supply 96. USD on an Indian or unknown card → domestic, on Razorpay's INR value.
+- **Buyer state:** INR checkout needs a state (`#billingStateSelect` in the account dialog, saved as `profiles.billing_state` via the billing action `set_state`, otherwise `state_required`). It's written into the Razorpay order/subscription notes, and invoices read it from there, so a later change never rewrites old invoices. List in `assets/gst-states.js` + `gst.ts` (unit test keeps them equal).
+- **Invoices:** `public.invoices` (migration `20261209120000_gst_invoices.sql`): owner-read RLS, no client writes, an immutability trigger (only the account-deletion `user_id → null` passes), seller details copied into each row. `issue_invoice(jsonb)` is called by the webhook for `order.paid` and `subscription.charged` (`_shared/invoice.ts`), idempotent per payment id, numbered `TS/<FY>/<6 digits>` per IST financial year; credit notes `CN/…` via `issue_credit_note()` by hand. Seller name/address/GSTIN/SAC/LUT live only in `private.app_settings` (fake values in `seed.sql`), never in git.
+- **Customer side:** Invoices list in the account dialog, "Payment done. … View invoice" after checkout (polls for the webhook's invoice), printable `invoice.html?no=…` (noindex, in the build allowlist, not the sitemap). No email yet (needs Resend) and no customer GSTIN field (creator's decision).
+- `supabase/snippets/gst-report.sql`: monthly GSTR-1 / 3B figures.
+- **Test infra:** the e2e fixture now marks the first-run tour done (it blocked every studio test). Five e2e tests were already failing before this work (homepage "signed-in session shows Account", four in `watermark-recording.spec.js`); not fixed here.
+
 ## Mobile recording hardening (October 30 2026)
 
 - **No local-network probe on the live site:** `checkMp4Backend()` skips the `127.0.0.1:8787` fetch unless `LOCAL_STUDIO`, because Chrome now shows a "access devices on your local network" prompt for it. The live Ready text reads "Saves the video to your device."

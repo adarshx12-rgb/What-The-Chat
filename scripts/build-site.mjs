@@ -17,6 +17,7 @@ const FILES = [
   'terms-and-conditions.html',
   'refund-policy.html',
   'shipping-policy.html',
+  'invoice.html', // noindex, not in the sitemap
   '404.html',
   '500.html',
   'robots.txt',
@@ -29,6 +30,7 @@ const FILES = [
   'assets/credits-config.js',
   'assets/credits-core.js',
   'assets/credits.js',
+  'assets/gst-states.js',
   'assets/app-preview.jpg',
   // Font licences (the fonts are embedded in the pages).
   'assets/Inter-LICENSE.txt',

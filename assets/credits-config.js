@@ -7,7 +7,8 @@ window.WTC_CONFIG = {
   // Display prices. The amounts actually charged live in Razorpay (plans) and
   // supabase/functions/_shared/razorpay.ts (CREDIT_PACK); keep them in sync.
   prices: {
-    INR: { month: '₹499', year: '₹3,999', pack: '₹149' },
+    // INR: list price before 18% GST, plus the rounded total actually charged.
+    INR: { month: '₹499', year: '₹3,999', pack: '₹149', monthTotal: '₹589', yearTotal: '₹4,719', packTotal: '₹176' },
     USD: { month: '$8', year: '$64', pack: '$2.99' },
   },
   packCredits: 100,

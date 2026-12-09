@@ -78,7 +78,7 @@ test('webhook: a paid credit pack adds 100 credits once; a wrong amount adds non
   } } } });
 
   const before = await credits();
-  const good = order('order_it_' + Date.now(), 14900);
+  const good = order('order_it_' + Date.now(), 17600);
   for (let i = 0; i < 2; i++) assert.equal((await post(good, sign(good))).status, 200);
   assert.equal(await credits(), before + 100);
 
@@ -130,4 +130,65 @@ test('billing: delete_account needs confirmation, then removes the user and thei
   assert.ok(gone.error || !gone.data.user);
   const { data: rows } = await admin.from('profiles').select('user_id').eq('user_id', userId);
   assert.equal(rows.length, 0);
+});
+
+test('webhook: every subscription payment gets one GST invoice; repeats make no duplicate', async () => {
+  const { data: created, error } = await admin.auth.admin.createUser({ email: `inv-${Date.now()}@example.com`, email_confirm: true });
+  assert.ifError(error);
+  const userId = created.user.id;
+  const payId = 'pay_it_' + Date.now();
+  const body = JSON.stringify({ event: 'subscription.charged', payload: {
+    subscription: { entity: { id: 'sub_inv_' + Date.now(), status: 'active', current_end: Math.floor(Date.now() / 1000) + 30 * 86400,
+      notes: { user_id: userId, item: 'pro_month', state: '35' } } },
+    payment: { entity: { id: payId, amount: 58900, currency: 'INR', international: false, email: 'buyer@example.com' } },
+  } });
+  for (let i = 0; i < 2; i++) assert.equal((await post(body, sign(body))).status, 200);
+  const { data: rows } = await admin.from('invoices').select('*').eq('razorpay_payment_id', payId);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].invoice_no, /^TS\/\d{4}\/\d{6}$/);
+  assert.equal(rows[0].user_id, userId);
+  assert.deepEqual([rows[0].place_of_supply, rows[0].taxable_minor, rows[0].cgst_minor, rows[0].utgst_minor, rows[0].igst_minor, rows[0].total_minor],
+    ['35', 49915, 4493, 4492, 0, 58900]);
+  const { data: p } = await admin.from('profiles').select('plan').eq('user_id', userId).single();
+  assert.equal(p.plan, 'pro');
+});
+
+test('webhook: a credit pack paid in USD on a foreign card gets an export invoice', async () => {
+  const { data: created, error } = await admin.auth.admin.createUser({ email: `exp-${Date.now()}@example.com`, email_confirm: true });
+  assert.ifError(error);
+  const userId = created.user.id;
+  const payId = 'pay_exp_' + Date.now();
+  const body = JSON.stringify({ event: 'order.paid', payload: {
+    order: { entity: { id: 'order_exp_' + Date.now(), status: 'paid', currency: 'USD', amount_paid: 299,
+      notes: { user_id: userId, kind: 'credit_pack', item: 'credit_pack', credits: '100' } } },
+    payment: { entity: { id: payId, amount: 299, currency: 'USD', international: true, base_amount: 26300, base_currency: 'INR' } },
+  } });
+  assert.equal((await post(body, sign(body))).status, 200);
+  const { data: rows } = await admin.from('invoices').select('*').eq('razorpay_payment_id', payId);
+  assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].treatment, rows[0].place_of_supply, rows[0].igst_minor, rows[0].total_minor, rows[0].inr_value_minor, rows[0].lut_arn],
+    ['export', '96', 0, 299, 26300, 'AD350000000000X']);
+});
+
+test('billing: INR checkout needs a valid state first', async () => {
+  const email = `state-${Date.now()}@example.com`;
+  const { data: created, error } = await admin.auth.admin.createUser({ email, password: 'pw-123456!', email_confirm: true });
+  assert.ifError(error);
+  const client = createClient(env.API_URL, env.ANON_KEY, { auth: { persistSession: false } });
+  const { data: signed, error: signErr } = await client.auth.signInWithPassword({ email, password: 'pw-123456!' });
+  assert.ifError(signErr);
+  const call = (body) => fetch(env.API_URL + '/functions/v1/billing', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + signed.session.access_token, apikey: env.ANON_KEY },
+    body: JSON.stringify(body),
+  });
+  let res = await call({ action: 'pack', currency: 'INR' });
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { error: 'state_required' });
+  res = await call({ action: 'set_state', state: '99' });
+  assert.deepEqual([res.status, await res.json()], [400, { error: 'bad_state' }]);
+  res = await call({ action: 'set_state', state: '27' });
+  assert.equal(res.status, 200);
+  const { data: p } = await admin.from('profiles').select('billing_state').eq('user_id', created.user.id).single();
+  assert.equal(p.billing_state, '27');
 });

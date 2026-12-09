@@ -43,17 +43,18 @@ export function planIdFor(currency: string, env: PlanEnv, interval = 'month'): s
   return currency === 'INR' ? env.inr : env.usd;
 }
 
-// One-time credit pack. Amounts are in the smallest unit (paise / cents) and
+// One-time credit pack. Amounts are in the smallest unit (paise / cents); INR
+// is ₹149 + 18% GST rounded to whole rupees. They
 // must match the prices shown in assets/credits-config.js.
-export const CREDIT_PACK = { credits: 100, amounts: { INR: 14900, USD: 299 } as Record<string, number> };
+export const CREDIT_PACK = { credits: 100, amounts: { INR: 17600, USD: 299 } as Record<string, number> };
 
-export function packOrderFor(currency: string, userId: string) {
+// The buyer's GST state goes on INR orders; the invoice reads it back from
+// the order notes, so a later change of state never rewrites old invoices.
+export function packOrderFor(currency: string, userId: string, state: string | null) {
   const cur = currency === 'INR' ? 'INR' : 'USD';
-  return {
-    amount: CREDIT_PACK.amounts[cur],
-    currency: cur,
-    notes: { user_id: userId, kind: 'credit_pack', credits: String(CREDIT_PACK.credits) },
-  };
+  const notes: Record<string, string> = { user_id: userId, kind: 'credit_pack', item: 'credit_pack', credits: String(CREDIT_PACK.credits) };
+  if (cur === 'INR' && state) notes.state = state;
+  return { amount: CREDIT_PACK.amounts[cur], currency: cur, notes };
 }
 
 // order.paid webhook -> credits to grant, only when the paid amount matches
@@ -71,10 +72,12 @@ export function packGrantForEvent(event: any): { orderId: string; userId: string
 }
 
 // A subscription the user opened but never paid ('created') on the same plan
-// can be handed to Checkout again instead of creating another one.
+// and for the same GST state can be handed to Checkout again instead of
+// creating another one.
 // deno-lint-ignore no-explicit-any
-export function reusableSubscriptionId(sub: any, planId: string): string | null {
-  return sub && sub.status === 'created' && sub.plan_id === planId && typeof sub.id === 'string' ? sub.id : null;
+export function reusableSubscriptionId(sub: any, planId: string, state: string | null): string | null {
+  if (!sub || sub.status !== 'created' || sub.plan_id !== planId || typeof sub.id !== 'string') return null;
+  return (sub.notes?.state ?? null) === state ? sub.id : null;
 }
 
 // Subscription states that can still charge the customer, so they must be

@@ -856,6 +856,20 @@
   .planPrice{margin:0;font:600 18px/1.2 var(--studio-mono);}
   .planPrice small{font-size:12px;font-weight:400;color:var(--studio-text-secondary);}
   .planToggles{display:flex;flex-wrap:wrap;gap:8px;}
+  .planTotal{margin:-4px 0 0;}
+  .billingStateRow{display:flex;flex-direction:column;gap:6px;}
+  .billingStateRow label{font-size:12px;font-weight:600;}
+  .billingStateRow .helperText{margin:0;}
+  .invoicesBlock{display:flex;flex-direction:column;gap:6px;margin-top:12px;}
+  .invoicesBlock h3{margin:0;font-size:14px;}
+  .invoicesBlock .helperText{margin:0;}
+  .invoiceList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;max-height:180px;overflow:auto;}
+  .invoiceList li{display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;align-items:center;padding:6px 0;border-top:1px solid var(--studio-border);font-size:13px;}
+  .invoiceList li:first-child{border-top:0;}
+  .invoiceList .invNo{font-family:var(--studio-mono);}
+  .invoiceList .invMeta{grid-column:1;color:var(--studio-text-secondary);font-size:12px;}
+  .invoiceList .invAmount{grid-row:1 / span 2;grid-column:2;font-variant-numeric:tabular-nums;}
+  .invoiceList a{grid-row:1 / span 2;grid-column:3;color:inherit;font-weight:600;}
   .dangerZone{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--studio-border);}
   .dangerZone .helperText{margin:0;}
   .btnDanger{color:#e5484d;}
@@ -1004,6 +1018,13 @@
     <section id="accountSection" class="accountBlock" hidden>
       <p class="accountEmail" id="accountEmail"></p>
       <div id="planSlot">
+        <div class="billingStateRow" id="billingStateRow" hidden>
+          <label for="billingStateSelect">Your state</label>
+          <select id="billingStateSelect" autocomplete="address-level1">
+            <option value="">Choose your state</option>
+          </select>
+          <p class="helperText">Prices in rupees include 18% GST. Your state goes on your GST invoice.</p>
+        </div>
         <div class="planCard" id="planCard">
           <h3>Pro</h3>
           <p class="helperText">Unlimited, full-length videos and screenshots. No watermark.</p>
@@ -1018,11 +1039,13 @@
             </div>
           </div>
           <p class="planPrice" id="planPrice"></p>
+          <p class="helperText planTotal" id="planTotal" hidden></p>
           <button type="button" class="btnPrimary btnBlock" id="upgradeBtn">Upgrade to Pro</button>
         </div>
         <div class="planCard" id="packCard">
           <h3 id="packTitle">100 credits</h3>
           <p class="helperText">One-time top-up for a few more screenshots or short clips. Never expires.</p>
+          <p class="helperText planTotal" id="packTotal" hidden></p>
           <button type="button" class="btnBlock" id="packBtn">Buy credits</button>
         </div>
         <div id="proSection" hidden>
@@ -1031,9 +1054,14 @@
         </div>
         <p class="helperText" id="billingStatus" aria-live="polite"></p>
       </div>
+      <section class="invoicesBlock" id="invoicesSection" aria-labelledby="invoicesTitle">
+        <h3 id="invoicesTitle">Invoices</h3>
+        <ul class="invoiceList" id="invoiceList"></ul>
+        <p class="helperText" id="invoicesEmpty">No invoices yet.</p>
+      </section>
       <button type="button" class="btnBlock" id="signOutBtn">Sign out</button>
       <div class="dangerZone">
-        <p class="helperText">Deleting your account removes your email, credits and history, and cancels Pro with no further charges. Projects stay in this browser.</p>
+        <p class="helperText">Deleting your account removes your email, credits and history, and cancels Pro with no further charges. Projects stay in this browser. Invoices are kept for as long as tax law requires.</p>
         <button type="button" class="btnBlock btnDanger" id="deleteAccountBtn">Delete account</button>
         <p class="helperText" id="deleteStatus" aria-live="polite"></p>
       </div>
@@ -1426,6 +1454,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
 <script src="../assets/credits-config.js"></script>
+<script src="../assets/gst-states.js"></script>
 <script src="../assets/credits-core.js"></script>
 <script src="../assets/credits.js"></script>
 <script src="../assets/chat-emoji.js"></script>
@@ -5352,6 +5381,98 @@ function openAccountDialog(){
   const dialog = $('accountDialog');
   if (!dialog.open) dialog.showModal();
   if (document.body.classList.contains('exportSheetOpen')) closeExportSheet();
+  loadBillingExtras();
+}
+
+/* GST: the buyer's state (INR only) and their invoices, both loaded when the
+ * account dialog opens or the signed-in account changes. */
+let billingStateCode = null;
+let billingExtrasFor = null;
+
+function fillStateOptions(){
+  const sel = $('billingStateSelect');
+  if (sel.options.length > 1) return;
+  const states = window.WTC_GST_STATES || {};
+  Object.keys(states).sort((a, b) => states[a].localeCompare(states[b])).forEach((code) => {
+    sel.add(new Option(states[code], code));
+  });
+}
+
+function formatMoney(minor, currency){
+  const n = minor / 100;
+  return currency === 'INR'
+    ? '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function invoiceHref(no){ return '../invoice.html?no=' + encodeURIComponent(no); }
+
+function renderInvoices(rows){
+  const list = $('invoiceList');
+  list.replaceChildren(...rows.map((r) => {
+    const li = document.createElement('li');
+    const no = document.createElement('span');
+    no.className = 'invNo';
+    no.textContent = r.invoice_no;
+    const meta = document.createElement('span');
+    meta.className = 'invMeta';
+    meta.textContent = (r.kind === 'credit_note' ? 'Credit note · ' : '')
+      + new Date(r.issued_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    const amount = document.createElement('span');
+    amount.className = 'invAmount';
+    amount.textContent = formatMoney(r.total_minor, r.currency);
+    const a = document.createElement('a');
+    a.href = invoiceHref(r.invoice_no);
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = 'View';
+    a.setAttribute('aria-label', 'View ' + r.invoice_no);
+    li.append(no, amount, a, meta);
+    return li;
+  }));
+  $('invoicesEmpty').hidden = rows.length > 0;
+}
+
+async function loadInvoices(){
+  try { renderInvoices(await WTCCredits.listInvoices()); }
+  catch (e) { $('invoicesEmpty').textContent = e.message; $('invoicesEmpty').hidden = false; }
+}
+
+async function loadBillingExtras(){
+  const ent = WTCCredits.get();
+  if (!ent || ent.offline || ent.isAnonymous) return;
+  billingExtrasFor = ent.email || true;
+  fillStateOptions();
+  try { billingStateCode = await WTCCredits.loadBillingState(); } catch (e) {}
+  renderPlan(WTCCredits.get());
+  loadInvoices();
+}
+
+function syncBillingButtons(){
+  const needState = billingCurrency === 'INR' && !billingStateCode;
+  $('upgradeBtn').disabled = needState;
+  $('packBtn').disabled = needState;
+}
+
+/* After Razorpay reports a payment, the webhook issues the invoice a moment
+ * later: wait for it, then link it. */
+async function showPaidStatus(paymentId, message){
+  const status = $('billingStatus');
+  status.textContent = 'Payment done. ' + message + ' Your invoice will appear under Invoices in a minute.';
+  for (let i = 0; paymentId && i < 20; i++){
+    const no = await WTCCredits.invoiceForPayment(paymentId);
+    if (no){
+      const a = document.createElement('a');
+      a.href = invoiceHref(no);
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.textContent = 'View invoice';
+      status.replaceChildren(document.createTextNode('Payment done. ' + message + ' '), a);
+      loadInvoices();
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
 }
 
 function defaultCurrency(){
@@ -5363,7 +5484,7 @@ let billingInterval = 'month';
 
 function billingPrices(){
   const cfg = window.WTC_CONFIG || {};
-  const fallback = { INR: { month: '₹499', year: '₹3,999', pack: '₹149' }, USD: { month: '$8', year: '$64', pack: '$2.99' } };
+  const fallback = { INR: { month: '₹499', year: '₹3,999', pack: '₹149', monthTotal: '₹589', yearTotal: '₹4,719', packTotal: '₹176' }, USD: { month: '$8', year: '$64', pack: '$2.99' } };
   const p = (cfg.prices && cfg.prices[billingCurrency]) || fallback[billingCurrency];
   return typeof p === 'string' ? Object.assign({}, fallback[billingCurrency], { month: p }) : p;
 }
@@ -5380,6 +5501,10 @@ function renderPlan(ent){
   const prices = billingPrices();
   const packCredits = (window.WTC_CONFIG && window.WTC_CONFIG.packCredits) || 100;
   const signedIn = !!ent && !ent.offline && !ent.isAnonymous;
+  const inr = billingCurrency === 'INR';
+  const gst = inr ? ' + GST' : '';
+  $('billingStateRow').hidden = !signedIn || ent.pro || !inr;
+  $('billingStateSelect').value = billingStateCode || '';
   $('planCard').hidden = !signedIn || ent.pro;
   $('packCard').hidden = !signedIn || ent.pro;
   $('proSection').hidden = !signedIn || !ent.pro || ent.admin;
@@ -5387,8 +5512,14 @@ function renderPlan(ent){
   syncSeg('intervalToggle', 'interval', billingInterval);
   const per = document.createElement('small');
   per.textContent = billingInterval === 'year' ? ' / year · 2 months free' : ' / month';
-  $('planPrice').replaceChildren(document.createTextNode(billingInterval === 'year' ? prices.year : prices.month), per);
-  $('packTitle').textContent = packCredits + ' credits · ' + prices.pack;
+  $('planPrice').replaceChildren(document.createTextNode((billingInterval === 'year' ? prices.year : prices.month) + gst), per);
+  const planTotal = billingInterval === 'year' ? prices.yearTotal : prices.monthTotal;
+  $('planTotal').hidden = !inr || !planTotal;
+  $('planTotal').textContent = planTotal ? planTotal + ' incl. GST' : '';
+  $('packTotal').hidden = !inr || !prices.packTotal;
+  $('packTotal').textContent = prices.packTotal ? prices.packTotal + ' incl. GST' : '';
+  $('packTitle').textContent = packCredits + ' credits · ' + prices.pack + gst;
+  syncBillingButtons();
   $('packBtn').textContent = 'Buy ' + packCredits + ' credits';
   if (ent && ent.pro) $('proUntilText').textContent = ent.proUntil
     ? 'Pro is active until ' + new Date(ent.proUntil).toLocaleDateString() + '.'
@@ -5407,6 +5538,13 @@ function renderAccount(ent){
     ? 'Pro' + (ent.proUntil ? ' until ' + new Date(ent.proUntil).toLocaleDateString() : '')
     : WTCCreditsCore.chipLabel(ent);
   const signedIn = !ent.offline && !ent.isAnonymous;
+  if (!signedIn && billingExtrasFor){
+    billingExtrasFor = null;
+    billingStateCode = null;
+    renderInvoices([]);
+  } else if (signedIn && $('accountDialog').open && billingExtrasFor !== (ent.email || true)) {
+    loadBillingExtras();
+  }
   $('signInSection').hidden = signedIn;
   $('accountSection').hidden = !signedIn;
   $('accountEmail').textContent = ent.email || '';
@@ -5464,6 +5602,21 @@ function wireAccountUI(){
     renderPlan(WTCCredits.get());
   });
 
+  $('billingStateSelect').addEventListener('change', async (e) => {
+    const code = e.target.value;
+    const prev = billingStateCode;
+    billingStateCode = code || null;
+    syncBillingButtons();
+    if (!code) return;
+    try { await WTCCredits.setBillingState(code); $('billingStatus').textContent = ''; }
+    catch (err) {
+      billingStateCode = prev;
+      e.target.value = prev || '';
+      syncBillingButtons();
+      $('billingStatus').textContent = err.message;
+    }
+  });
+
   $('intervalToggle').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-interval]');
     if (!btn) return;
@@ -5478,13 +5631,13 @@ function wireAccountUI(){
     try {
       const before = WTCCredits.get().credits;
       const result = await WTCCredits.buyCreditPack(billingCurrency);
-      $('billingStatus').textContent = result === 'paid'
-        ? (WTCCredits.get().credits > before ? 'Credits added.' : 'Payment received. Credits arrive within a minute.')
-        : '';
+      if (result.status === 'paid'){
+        showPaidStatus(result.paymentId, WTCCredits.get().credits > before ? 'Credits added.' : 'Credits arrive within a minute.');
+      } else $('billingStatus').textContent = '';
     } catch (err) {
       $('billingStatus').textContent = err.message;
     } finally {
-      btn.disabled = false;
+      syncBillingButtons();
     }
   });
 
@@ -5494,13 +5647,13 @@ function wireAccountUI(){
     $('billingStatus').textContent = 'Opening checkout…';
     try {
       const result = await WTCCredits.startCheckout(billingCurrency, billingInterval);
-      $('billingStatus').textContent = result === 'paid'
-        ? (WTCCredits.get().pro ? 'Welcome to Pro.' : 'Payment received. Pro turns on within a minute.')
-        : '';
+      if (result.status === 'paid'){
+        showPaidStatus(result.paymentId, WTCCredits.get().pro ? 'Welcome to Pro.' : 'Pro turns on within a minute.');
+      } else $('billingStatus').textContent = '';
     } catch (err) {
       $('billingStatus').textContent = err.message;
     } finally {
-      btn.disabled = false;
+      syncBillingButtons();
     }
   });
 

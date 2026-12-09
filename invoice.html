@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice | Texting Studio</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#cbe0f8">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='23' fill='%2320bc59' stroke='%2309172e' stroke-width='2'/%3E%3Cpath d='M8 26v4l6-4' fill='%2320bc59' stroke='%2309172e' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+  :root{--ink:#09172e;--muted:#4a5568;--line:#c9d3e0;--page:#cbe0f8;}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--page);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;}
+  .bar{max-width:820px;margin:24px auto 12px;padding:0 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;}
+  .bar a{color:var(--ink);}
+  button{font:inherit;font-weight:600;padding:8px 16px;border:1.5px solid var(--ink);background:#20bc59;color:var(--ink);cursor:pointer;box-shadow:3px 3px 0 var(--ink);}
+  button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:2px;}
+  #invoiceStatus{max-width:820px;margin:48px auto;padding:0 16px;font-size:16px;}
+  .paper{max-width:820px;margin:0 auto 48px;background:#fff;border:1.5px solid var(--ink);padding:40px;}
+  .head{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:16px;}
+  h1{margin:0;font-size:24px;letter-spacing:-.01em;}
+  .seller strong{font-size:16px;}
+  .seller p,.meta p,.parties p{margin:2px 0;}
+  .meta{text-align:right;}
+  .label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em;}
+  .parties{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:20px 0;}
+  table{width:100%;border-collapse:collapse;margin-top:8px;font-variant-numeric:tabular-nums;}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top;}
+  th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;}
+  .num{text-align:right;white-space:nowrap;}
+  tr.total td{border-top:2px solid var(--ink);border-bottom:0;font-weight:700;font-size:15px;}
+  .words{margin:12px 0 0;}
+  .note{margin:16px 0 0;padding:10px 12px;border:1px solid var(--line);background:#f6f9fd;}
+  .foot{margin-top:28px;color:var(--muted);font-size:12px;}
+  @media (max-width:600px){.paper{padding:20px;}.parties{grid-template-columns:1fr;}.meta{text-align:left;}}
+  @page{size:A4;margin:14mm;}
+  @media print{
+    body{background:#fff;}
+    .bar{display:none;}
+    .paper{border:0;padding:0;margin:0;max-width:none;}
+  }
+</style>
+</head>
+<body>
+<div class="bar"><a href="app/index.html">&larr; Texting Studio</a><button type="button" id="printBtn" hidden>Print or save as PDF</button></div>
+<p id="invoiceStatus" role="status">Loading invoice…</p>
+<main class="paper" id="invoice" hidden>
+  <div class="head">
+    <div class="seller">
+      <h1 id="docTitle">Tax invoice</h1>
+      <p><strong id="sellerTrade"></strong></p>
+      <p id="sellerLegal"></p>
+      <p id="sellerAddress"></p>
+      <p>GSTIN: <span id="sellerGstin"></span></p>
+    </div>
+    <div class="meta">
+      <p class="label" id="noLabel">Invoice no.</p>
+      <p><strong id="invNo"></strong></p>
+      <p class="label">Date</p>
+      <p id="invDate"></p>
+      <p id="againstLine" hidden></p>
+    </div>
+  </div>
+  <div class="parties">
+    <div>
+      <p class="label">Billed to</p>
+      <p id="buyerEmail"></p>
+    </div>
+    <div>
+      <p class="label">Place of supply</p>
+      <p id="placeOfSupply"></p>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th>Description</th><th>SAC</th><th class="num">Amount</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="words"><span class="label">Amount in words</span><br><span id="words"></span></p>
+  <p class="note" id="exportNote" hidden></p>
+  <p class="note" id="reasonNote" hidden></p>
+  <p class="foot">This is a computer-generated invoice and needs no signature. Questions: support@textingstudio.com</p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
+<script src="assets/credits-config.js"></script>
+<script src="assets/gst-states.js"></script>
+<script>window.WTC_AUTH_ONLY = true; // never starts a visitor session here</script>
+<script src="assets/credits-core.js"></script>
+<script src="assets/credits.js"></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+
+  function money(minor, currency){
+    var n = Math.abs(minor) / 100;
+    var s = currency === 'INR'
+      ? '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (minor < 0 ? '-' : '') + s;
+  }
+
+  // Same rules as amountInWords() in supabase/functions/_shared/gst.ts.
+  var ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+    'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  var TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  function upTo99(n){ return n < 20 ? ONES[n] : [TENS[Math.floor(n / 10)], ONES[n % 10]].filter(Boolean).join(' '); }
+  function upTo999(n){ var h = Math.floor(n / 100); return [h ? ONES[h] + ' Hundred' : '', upTo99(n % 100)].filter(Boolean).join(' '); }
+  function wholeWords(n, indian){
+    if (n === 0) return 'Zero';
+    var parts = [];
+    var groups = indian ? [[1e7, 'Crore'], [1e5, 'Lakh'], [1e3, 'Thousand']] : [[1e9, 'Billion'], [1e6, 'Million'], [1e3, 'Thousand']];
+    groups.forEach(function(g){ var q = Math.floor(n / g[0]); if (q){ parts.push(wholeWords(q, indian) + ' ' + g[1]); n %= g[0]; } });
+    if (n) parts.push(upTo999(n));
+    return parts.join(' ');
+  }
+  function amountInWords(minor, currency){
+    var abs = Math.abs(minor), whole = Math.floor(abs / 100), frac = abs % 100, inr = currency === 'INR';
+    var s = (inr ? 'Rupees ' : 'US Dollars ') + wholeWords(whole, inr);
+    if (frac) s += ' and ' + upTo99(frac) + (inr ? ' Paise' : ' Cents');
+    return (minor < 0 ? 'Minus ' : '') + s + ' Only';
+  }
+
+  function stateName(code){
+    var states = window.WTC_GST_STATES || {};
+    return states[code] ? states[code] + ' (' + code + ')' : code;
+  }
+
+  function row(label, sac, minor, currency, cls){
+    var tr = document.createElement('tr');
+    if (cls) tr.className = cls;
+    [label, sac, money(minor, currency)].forEach(function(text, i){
+      var td = document.createElement('td');
+      td.textContent = text;
+      if (i === 2) td.className = 'num';
+      tr.appendChild(td);
+    });
+    return tr;
+  }
+
+  function show(inv, original){
+    var credit = inv.kind === 'credit_note';
+    document.title = (credit ? 'Credit note ' : 'Invoice ') + inv.invoice_no + ' | Texting Studio';
+    $('docTitle').textContent = credit ? 'Credit note' : 'Tax invoice';
+    $('noLabel').textContent = credit ? 'Credit note no.' : 'Invoice no.';
+    $('sellerTrade').textContent = inv.seller_trade_name;
+    $('sellerLegal').textContent = inv.seller_legal_name;
+    $('sellerAddress').textContent = inv.seller_address;
+    $('sellerGstin').textContent = inv.seller_gstin;
+    $('invNo').textContent = inv.invoice_no;
+    $('invDate').textContent = new Date(inv.issued_at).toLocaleDateString('en-IN',
+      { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' });
+    if (credit && original){
+      $('againstLine').textContent = 'Against invoice ' + original;
+      $('againstLine').hidden = false;
+    }
+    $('buyerEmail').textContent = inv.buyer_email || 'Customer';
+    $('placeOfSupply').textContent = inv.treatment === 'export' ? 'Outside India' : stateName(inv.place_of_supply);
+
+    var c = inv.currency, rows = $('rows');
+    rows.appendChild(row(inv.description, inv.sac_code, inv.taxable_minor, c));
+    if (inv.cgst_minor) rows.appendChild(row('CGST 9%', '', inv.cgst_minor, c));
+    // Union territories without a legislature charge UTGST; states charge SGST.
+    var UT_CODES = ['04', '26', '31', '35', '38', '97'];
+    if (inv.utgst_minor) rows.appendChild(row((UT_CODES.indexOf(inv.seller_state_code) >= 0 ? 'UTGST' : 'SGST') + ' 9%', '', inv.utgst_minor, c));
+    if (inv.igst_minor) rows.appendChild(row('IGST 18%', '', inv.igst_minor, c));
+    rows.appendChild(row('Total', '', inv.total_minor, c, 'total'));
+    $('words').textContent = amountInWords(inv.total_minor, c);
+
+    if (inv.treatment === 'export'){
+      $('exportNote').textContent = 'Supply meant for export under LUT without payment of integrated tax (LUT ARN ' + inv.lut_arn + ').';
+      $('exportNote').hidden = false;
+    }
+    if (credit && inv.credit_reason){
+      $('reasonNote').textContent = 'Reason: ' + inv.credit_reason;
+      $('reasonNote').hidden = false;
+    }
+    $('invoiceStatus').hidden = true;
+    $('invoice').hidden = false;
+    $('printBtn').hidden = false;
+  }
+
+  function status(text, link){
+    var el = $('invoiceStatus');
+    el.textContent = text;
+    if (link){
+      var a = document.createElement('a');
+      a.href = link.href;
+      a.textContent = link.text;
+      el.append(' ', a);
+    }
+  }
+
+  async function load(){
+    var no = new URLSearchParams(location.search).get('no');
+    if (!no){ status('Invoice not found.'); return; }
+    var signIn = { href: 'app/index.html?signin=1', text: 'Sign in' };
+    if (!window.WTCCredits){ status('Sign in to see this invoice.', signIn); return; }
+    try {
+      await WTCCredits.ready();
+      var sb = WTCCredits.client();
+      if (!sb || !(await WTCCredits.userId())){ status('Sign in to see this invoice.', signIn); return; }
+      var res = await sb.from('invoices').select('*').eq('invoice_no', no).maybeSingle();
+      if (res.error) throw res.error;
+      if (!res.data){ status('Invoice not found.'); return; }
+      var original = null;
+      if (res.data.original_invoice_id){
+        var o = await sb.from('invoices').select('invoice_no').eq('id', res.data.original_invoice_id).maybeSingle();
+        original = o.data && o.data.invoice_no;
+      }
+      show(res.data, original);
+    } catch (e) {
+      status('Could not load the invoice. Try again.');
+    }
+  }
+
+  $('printBtn').addEventListener('click', function(){ window.print(); });
+  load();
+})();
+</script>
+</body>
+</html>

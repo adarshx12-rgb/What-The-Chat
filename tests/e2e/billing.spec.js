@@ -86,11 +86,12 @@ test('yearly billing shows the yearly price and asks for a yearly subscription',
     contentType: 'application/javascript',
     body: 'window.Razorpay = function (o) { window.__rzp = o; this.open = function () {}; this.on = function () {}; };',
   }));
-  await signedInStudio(page);
+  const userId = await signedInStudio(page);
+  await admin.from('profiles').update({ billing_state: '27' }).eq('user_id', userId); // INR checkout needs the GST state
   await page.click('#creditsChip');
   await page.click('#currencyToggle [data-currency="INR"]');
   await page.click('#intervalToggle [data-interval="year"]');
-  await expect(page.locator('#planPrice')).toContainText('₹3,999');
+  await expect(page.locator('#planPrice')).toContainText('₹3,999 + GST');
   await expect(page.locator('#planPrice')).toContainText('/ year');
   await page.click('#upgradeBtn');
   await expect.poll(() => body).toMatchObject({ action: 'create', currency: 'INR', interval: 'year' });
@@ -120,7 +121,7 @@ test('buying a credit pack opens Checkout with the order and waits for the credi
   const before = await page.evaluate(() => WTCCredits.get().credits);
   await admin.from('profiles').update({ credits: before + 100 }).eq('user_id', userId);
   await page.evaluate(() => window.__rzp.handler({ razorpay_order_id: 'order_e2e' }));
-  await expect(page.locator('#billingStatus')).toHaveText('Credits added.');
+  await expect(page.locator('#billingStatus')).toContainText('Payment done. Credits added.');
   await expect(page.locator('#creditsChipText')).toHaveText((before + 100) + ' credits');
 });
 

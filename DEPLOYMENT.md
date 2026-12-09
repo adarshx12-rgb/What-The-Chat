@@ -71,11 +71,45 @@ Functions: `npx supabase functions deploy billing` and
 `npx supabase functions deploy razorpay-webhook --no-verify-jwt`.
 
 Razorpay setup for billing:
-- Plans: monthly `RAZORPAY_PLAN_USD` / `RAZORPAY_PLAN_INR` ($8 / ₹499) and yearly
-  `RAZORPAY_PLAN_USD_YEARLY` / `RAZORPAY_PLAN_INR_YEARLY` ($64 / ₹3,999). Without the
-  yearly secrets, Yearly checkout shows "not available yet".
-- Credit pack: 100 credits for ₹149 / $2.99, set in `supabase/functions/_shared/razorpay.ts`
-  (`CREDIT_PACK`) and shown from `assets/credits-config.js`. Keep both in sync.
+- Plans: monthly `RAZORPAY_PLAN_USD` / `RAZORPAY_PLAN_INR` ($8 / **₹589**) and yearly
+  `RAZORPAY_PLAN_USD_YEARLY` / `RAZORPAY_PLAN_INR_YEARLY` ($64 / **₹4,719**). INR plans
+  include 18% GST (₹499 / ₹3,999 + GST, rounded): create them at **58900** and
+  **471900** paise. Without the yearly secrets, Yearly checkout shows "not available yet".
+- Credit pack: 100 credits for ₹176 (₹149 + GST) / $2.99, set in
+  `supabase/functions/_shared/razorpay.ts` (`CREDIT_PACK`, 17600 paise) and shown from
+  `assets/credits-config.js`. Keep both in sync.
+
+### GST invoices
+
+Every Razorpay payment (credit pack, first Pro charge, each renewal) gets a GST
+invoice from the webhook (`public.issue_invoice`, numbered `TS/2627/000001`,
+one gapless series per financial year). Customers see them in the studio's
+credits menu and open them at `invoice.html?no=…`.
+
+**Before live keys**, type the seller details into the live database in the
+Supabase SQL editor (never commit them; the webhook refuses to invoice, and
+Razorpay keeps retrying, until they exist):
+
+```sql
+insert into private.app_settings (key, value) values
+  ('seller_legal_name', 'OneBorne Creations'),
+  ('seller_trade_name', 'Texting Studio'),
+  ('seller_address', '<full registered address from the GST certificate>'),
+  ('seller_state_code', '35'),
+  ('seller_gstin', '<GSTIN>'),
+  ('sac_code', '<SAC confirmed with a CA, e.g. 998314>'),
+  ('lut_arn', '<LUT ARN for this financial year>')
+on conflict (key) do update set value = excluded.value;
+```
+
+Update `lut_arn` each April when the new LUT is filed (export invoices need it).
+Changing a setting never alters invoices already issued.
+
+- Refund: issue a credit note in the SQL editor, then refund in Razorpay:
+  `select invoice_no from public.issue_credit_note('TS/2627/000012', 'Charged twice');`
+- Monthly GST figures: run `supabase/snippets/gst-report.sql` (edit the dates).
+- Invoices are never edited or deleted, and survive account deletion (GST
+  records are kept six years).
 - Webhook events: `subscription.activated`, `subscription.charged`,
   `subscription.resumed`, `subscription.cancelled`, `subscription.completed`,
   `subscription.halted`, and **`order.paid`** (credit packs).

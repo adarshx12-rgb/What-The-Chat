@@ -28,9 +28,11 @@ const test = base.extend({
     await page.route('**/assets/credits-config.js', (route) => route.fulfill({
       contentType: 'application/javascript',
       body: 'window.WTC_CONFIG = ' + JSON.stringify({
-        supabaseUrl: sb.url, supabaseAnonKey: sb.anonKey, prices: { INR: { month: '₹499', year: '₹3,999', pack: '₹149' }, USD: { month: '$8', year: '$64', pack: '$2.99' } }, packCredits: 100,
+        supabaseUrl: sb.url, supabaseAnonKey: sb.anonKey, prices: { INR: { month: '₹499', year: '₹3,999', pack: '₹149', monthTotal: '₹589', yearTotal: '₹4,719', packTotal: '₹176' }, USD: { month: '$8', year: '$64', pack: '$2.99' } }, packCredits: 100,
       }) + ';',
     }));
+    // The first-run tour (Nov 2026) would cover the studio in every test.
+    await page.addInitScript(() => { try { localStorage.setItem('wtc-tour-done', '1'); } catch (e) {} });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await use(page);

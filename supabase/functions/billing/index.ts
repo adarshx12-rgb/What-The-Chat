@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2';
 import { cancellableStatus, packOrderFor, planIdFor, reusableSubscriptionId } from '../_shared/razorpay.ts';
 import { corsHeaders } from '../_shared/cors.ts';
+import { isStateCode } from '../_shared/gst.ts';
 
 // Per-user limit on billing calls (each one can hit the Razorpay API).
 const RATE_LIMIT = 10;
@@ -13,6 +14,12 @@ function razorpayAuth() {
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false },
 });
+
+function subscriptionNotes(userId: string, interval: string, state: string | null) {
+  const notes: Record<string, string> = { user_id: userId, item: interval === 'year' ? 'pro_year' : 'pro_month' };
+  if (state) notes.state = state;
+  return notes;
+}
 
 Deno.serve(async (req) => {
   const CORS = corsHeaders(req.headers.get('origin'), Deno.env.get('ALLOWED_ORIGINS') ?? '');
@@ -37,9 +44,23 @@ Deno.serve(async (req) => {
   if (!rateOk) return json({ error: 'rate_limited' }, 429);
 
   const body = await req.json().catch(() => ({}));
+  const { data: profile } = await admin.from('profiles').select('*').eq('user_id', user.id).single();
+  const billingState: string | null = isStateCode(profile?.billing_state) ? profile.billing_state : null;
+
+  // The buyer's state decides the GST split (CGST+UTGST vs IGST) on INR sales.
+  if (body.action === 'set_state') {
+    if (!isStateCode(body.state)) return json({ error: 'bad_state' }, 400);
+    const { error } = await admin.from('profiles').update({ billing_state: body.state }).eq('user_id', user.id);
+    if (error) { console.error('set_state failed', error.message); return json({ error: 'server_error' }, 500); }
+    return json({ ok: true });
+  }
+  if ((body.action === 'pack' || body.action === 'create') && body.currency === 'INR' && !billingState) {
+    return json({ error: 'state_required' }, 400);
+  }
+  const inrState = body.currency === 'INR' ? billingState : null;
 
   if (body.action === 'pack') {
-    const order = packOrderFor(body.currency, user.id);
+    const order = packOrderFor(body.currency, user.id, inrState);
     const res = await fetch('https://api.razorpay.com/v1/orders', {
       method: 'POST',
       headers: { authorization: razorpayAuth(), 'content-type': 'application/json' },
@@ -49,8 +70,6 @@ Deno.serve(async (req) => {
     if (!res.ok) { console.error('razorpay order failed', created); return json({ error: 'razorpay_error' }, 502); }
     return json({ order_id: created.id, amount: created.amount, currency: created.currency, key_id: Deno.env.get('RAZORPAY_KEY_ID') });
   }
-
-  const { data: profile } = await admin.from('profiles').select('*').eq('user_id', user.id).single();
 
   // Self-serve account deletion. A live subscription is cancelled first (no
   // more charges), then the auth user is deleted; that cascades to profiles
@@ -93,13 +112,13 @@ Deno.serve(async (req) => {
     const existing = profile?.razorpay_subscription_id;
     if (existing) {
       const prev = await fetch(`https://api.razorpay.com/v1/subscriptions/${existing}`, { headers: { authorization: razorpayAuth() } });
-      const reuse = reusableSubscriptionId(prev.ok ? await prev.json() : null, planId);
+      const reuse = reusableSubscriptionId(prev.ok ? await prev.json() : null, planId, inrState);
       if (reuse) return json({ subscription_id: reuse, key_id: Deno.env.get('RAZORPAY_KEY_ID') });
     }
     const res = await fetch('https://api.razorpay.com/v1/subscriptions', {
       method: 'POST',
       headers: { authorization: razorpayAuth(), 'content-type': 'application/json' },
-      body: JSON.stringify({ plan_id: planId, total_count: interval === 'year' ? 10 : 120, customer_notify: 1, notes: { user_id: user.id } }),
+      body: JSON.stringify({ plan_id: planId, total_count: interval === 'year' ? 10 : 120, customer_notify: 1, notes: subscriptionNotes(user.id, interval, inrState) }),
     });
     const sub = await res.json();
     if (!res.ok) { console.error('razorpay create failed', sub); return json({ error: 'razorpay_error' }, 502); }

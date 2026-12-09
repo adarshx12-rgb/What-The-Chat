@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2';
 import { packGrantForEvent, profileUpdateForEvent, verifySignature } from '../_shared/razorpay.ts';
+import { invoiceInputForEvent } from '../_shared/invoice.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false },
@@ -40,6 +41,22 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: 'update failed' }), { status: 500 }); // Razorpay retries
     }
     console.log('webhook:', (event as { event?: string }).event, 'user', change.userId, 'plan', change.update.plan);
+  }
+
+  // GST invoice for every payment (credit packs, first subscription charge and
+  // each renewal). Idempotent per payment id; on failure Razorpay retries.
+  if (invoiceInputForEvent(event, '00')) { // probe: does this event carry an invoiceable payment?
+    const { data: sellerState, error: stateErr } = await admin.rpc('seller_state_code');
+    if (stateErr || !sellerState) {
+      console.error('invoice: seller settings missing');
+      return new Response(JSON.stringify({ error: 'invoice failed' }), { status: 500 });
+    }
+    const { data: inv, error } = await admin.rpc('issue_invoice', { p: invoiceInputForEvent(event, sellerState) });
+    if (error) {
+      console.error(error.message.includes('seller_settings_missing') ? 'invoice: seller settings missing' : 'invoice failed', error.message);
+      return new Response(JSON.stringify({ error: 'invoice failed' }), { status: 500 });
+    }
+    console.log('webhook: invoice', inv?.invoice_no);
   }
   return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
 });
