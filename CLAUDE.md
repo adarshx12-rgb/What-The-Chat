@@ -437,3 +437,10 @@ Spec `docs/superpowers/specs/2026-12-09-gst-invoices-design.md`, plan `docs/supe
 - **"Can’t save MP4" notice** (`#formatDialog`, `wireFormatDialog()`): when the browser cannot record MP4 (`canRecordMp4()`, a feature check, not a browser-name check) and the local MP4 backend is not connected, the studio asks on entry (creator’s wish: on entering the studio, never after a take) whether WebM is fine. "Continue with WebM" is remembered (`wtc-webm-ok`); "Not now"/Escape is not, and Start recording asks again (`needsWebmConsent()` guard at the top of `ctrl.start`). It never stacks on the sign-in dialog, and the first-run tour waits for it.
 - **WebM empty-file bug fixed:** `ensureNotifAudioCtx()` now keeps a silent `ConstantSourceNode` connected to `notifDestNode`. Without it Chromium sent the recorded audio track no samples unless a ping played, and its WebM recorder then waited forever and saved 0 bytes (MP4 was unaffected). Do not remove it.
 - Tested in Edge with `MediaRecorder.isTypeSupported` stubbed to reject MP4 (15 checks, plus a normal MP4 take). Not tested in real Firefox or Brave.
+
+## Project chooser before the studio (December 11 2026)
+
+- Creator’s request: clicking a studio link on the homepage must not drop straight into the last chat. Every plain studio link (`a[href="app/index.html"]`: nav, hero, pricing Free card, final CTA, footer, account dialog) now opens the Projects drawer as a chooser when at least one saved project exists, with the prompt `#projectsChooserHint` ("Open one of your projects, or start a new one."). Open and New project then go to the studio as before.
+- With no saved projects (a first visit) the link goes straight to the studio, so new visitors get no extra step. Sign-in and billing links (`?signin=1`), new-tab clicks and no-JS visits are unchanged. An open account dialog is closed first, because a modal dialog would sit above the drawer.
+- Not changed: opening `/app/` directly (bookmark, refresh, search result) still loads the last opened project.
+- Tested in Edge at 1440 and 390px (16 checks).
