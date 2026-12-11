@@ -367,6 +367,7 @@
   </div>
 
   <div class="flex flex-col gap-2.5 border-b-[1.5px] border-night px-5 py-5">
+    <p id="projectsChooserHint" class="text-sm leading-relaxed text-muted" hidden>Open one of your projects, or start a new one.</p>
     <button id="newProjectBtn" type="button" class="btn btn-primary w-full">
       <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="#i-plus"/></svg>
       New project
@@ -1355,6 +1356,7 @@
     document.body.style.overflow = 'hidden';
   }
   function closeDrawer(){
+    document.getElementById('projectsChooserHint').hidden = true;
     drawer.classList.remove('open');
     backdrop.classList.remove('open');
     drawer.setAttribute('aria-hidden', 'true');
@@ -1377,6 +1379,25 @@
     const file = e.target.files[0];
     if (!file) return;
     importBackupFile(file).then(() => { e.target.value = ''; });
+  });
+
+  // Studio links ("Open the studio" and friends): with saved projects, ask
+  // which one to open, or start a new one, instead of dropping straight into
+  // the last chat. With none (a first visit), go straight in. Sign-in and
+  // billing links (?signin=1) are left alone, and so are new-tab clicks.
+  document.querySelectorAll('a[href="app/index.html"]').forEach(function(a){
+    a.addEventListener('click', function(e){
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      const go = function(){ location.href = a.href; };
+      dbGetAll('projects').then(function(all){
+        if (!all || !all.length){ go(); return; }
+        const acct = document.getElementById('accountDialog');
+        if (acct && acct.open) acct.close(); // a modal dialog would sit above the drawer
+        openDrawer();
+        document.getElementById('projectsChooserHint').hidden = false;
+      }).catch(go);
+    });
   });
 
   // Arriving from the working page's own "Projects" button (?projects=open)
