@@ -26,3 +26,6 @@ supabase/functions/.env*
 
 # Wrangler local cache
 /.wrangler/
+
+# Tailwind install used by npm run css (scripts/build-css.mjs)
+/.css-build/
