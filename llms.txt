@@ -1,0 +1,29 @@
+# Texting Studio
+
+> Texting Studio is a free, browser-based WhatsApp chat generator for creators. You write a scripted chat, preview it on an Android or iOS style phone, and save it as a 1080 x 1920 vertical video or PNG screenshot. Nothing is installed and no account is needed to start.
+
+Texting Studio is an independent creative tool from OneBorne Creations, India. It is not affiliated with, endorsed by, or associated with WhatsApp or Meta Platforms, Inc. It is made for original, scripted storytelling such as chat story videos for YouTube Shorts, TikTok and Reels.
+
+## Key facts
+
+- Runs in a web browser on computers and phones.
+- Android and iOS chat styles, light and dark mode, three WhatsApp design generations.
+- Messages are revealed one at a time, with typing indicators, quoted replies, deleted messages, photo and video messages, and voice or video call messages.
+- Video is recorded from a canvas, not the screen, so the mouse cursor never appears.
+- Exports: 1080 x 1920 vertical MP4 video, and 1080 x 1920 PNG or JPG screenshots.
+- Free to start: 5 credits on opening the studio, 10 more after signing in, with a monthly top-up to 10. A screenshot costs 1 credit; video costs 1 credit per 3 seconds. Free videos are clean for the first 60 seconds.
+- Pro: $8 a month or $64 a year for unlimited, never-watermarked exports. Credit pack: 100 credits for $2.99, no subscription.
+
+## Pages
+
+- [Home](https://textingstudio.com/): what the tool does, features, pricing and FAQ
+- [Studio](https://textingstudio.com/app/): the chat editor and recorder
+- [About](https://textingstudio.com/about): who makes Texting Studio
+- [Contact](https://textingstudio.com/contact): support and feedback
+
+## Policies
+
+- [Privacy policy](https://textingstudio.com/privacy-policy)
+- [Terms and conditions](https://textingstudio.com/terms-and-conditions)
+- [Refund and cancellation policy](https://textingstudio.com/refund-policy)
+- [Shipping and delivery policy](https://textingstudio.com/shipping-policy)

@@ -296,6 +296,7 @@
   .timeStepRow{display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-3);}
   .timeStepRow label{margin:0;white-space:nowrap;}
   .timeStepRow select{height:32px;font-size:12.5px;flex:1;min-width:0;}
+  #exportPanel .timeStepRow label{color:var(--studio-page-muted);}
   .msgCard{--edge:var(--card-contact-edge);background:var(--card-contact);border:1px solid var(--card-contact-border);
     border-radius:10px;padding:var(--space-3) var(--space-3) var(--space-3) 15px;
     position:relative;transition:border-color .12s ease;width:92%;}
@@ -838,9 +839,9 @@
     font:500 12px/1 var(--studio-mono);font-variant-numeric:tabular-nums;white-space:nowrap;}
   .creditsDot{width:8px;height:8px;border-radius:50%;background:var(--studio-accent);}
   .creditsChip[data-empty="true"] .creditsDot{background:#e5484d;}
-  #accountDialog,#creditLimitDialog{width:min(420px, calc(100vw - 32px));padding:20px;border:1.5px solid var(--studio-shadow);
+  #accountDialog,#creditLimitDialog,#formatDialog{width:min(420px, calc(100vw - 32px));padding:20px;border:1.5px solid var(--studio-shadow);
     background:var(--studio-bg);color:var(--studio-text);box-shadow:6px 6px 0 var(--studio-shadow);}
-  #accountDialog::backdrop,#creditLimitDialog::backdrop{background:rgba(9,23,46,.45);}
+  #accountDialog::backdrop,#creditLimitDialog::backdrop,#formatDialog::backdrop{background:rgba(9,23,46,.45);}
   .accountHead{display:flex;align-items:center;justify-content:space-between;gap:12px;}
   .accountHead h2{margin:0;font-size:16px;}
   .accountBalance{margin:12px 0 0;font:600 20px/1.3 var(--studio-mono);font-variant-numeric:tabular-nums;}
@@ -879,7 +880,7 @@
   /* The account dialog is a white window like the homepage's, in both studio
      themes: it redefines the studio tokens locally, so every button, input
      and segmented control inside picks up the light palette. */
-  #accountDialog,#creditLimitDialog{
+  #accountDialog,#creditLimitDialog,#formatDialog{
     --studio-bg:#ffffff; --studio-surface:#f4f8fd; --studio-surface-raised:#ffffff;
     --studio-surface-hover:#eef4fb; --studio-input:#ffffff;
     --studio-border:#d3dfee; --studio-border-strong:#09172e;
@@ -987,6 +988,15 @@
       <button type="button" class="btnPrimary" id="creditLimitStopBtn">Stop and save</button>
       <button type="button" id="creditLimitContinueBtn">Continue with watermark</button>
       <button type="button" class="creditLimitLink" id="creditLimitUpgradeBtn"></button>
+    </div>
+  </dialog>
+
+  <dialog id="formatDialog" aria-labelledby="formatDialogTitle" aria-describedby="formatDialogBody">
+    <h2 id="formatDialogTitle" class="creditLimitTitle">This browser can&rsquo;t save MP4 video</h2>
+    <p id="formatDialogBody" class="creditLimitBody">Videos you record here will be saved as WebM instead. Many editors open WebM, but some apps and phones don&rsquo;t. For MP4, open Texting Studio in Chrome, Edge or Safari. Screenshots are not affected.</p>
+    <div class="creditLimitActions">
+      <button type="button" class="btnPrimary" id="formatDialogOkBtn">Continue with WebM</button>
+      <button type="button" id="formatDialogCloseBtn">Not now</button>
     </div>
   </dialog>
 
@@ -1430,7 +1440,14 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
         Save screenshot
       </button>
-      <p class="helperText">PNG at 1080&nbsp;&times;&nbsp;1920.</p>
+      <div class="timeStepRow">
+        <label for="screenshotFormat">Format</label>
+        <select id="screenshotFormat">
+          <option value="png">PNG (sharpest)</option>
+          <option value="jpg">JPG (smaller file)</option>
+        </select>
+      </div>
+      <p class="helperText">Saved at 1080&nbsp;&times;&nbsp;1920.</p>
       <nav class="studioInfoLinks" aria-label="About and policies">
         <a href="../about.html">About us</a>
         <a href="../privacy-policy.html">Privacy policy</a>
@@ -2073,6 +2090,15 @@ function ensureNotifAudioCtx(){
   if (!Ctx) return null;
   notifAudioCtx = new Ctx();
   notifDestNode = notifAudioCtx.createMediaStreamDestination();
+  // Keep the recorded audio track fed with silence. With nothing connected,
+  // Chromium sends the track no samples at all, and its WebM recorder then
+  // waits for audio forever and saves an empty file (MP4 is not affected).
+  try {
+    const silence = notifAudioCtx.createConstantSource();
+    silence.offset.value = 0;
+    silence.connect(notifDestNode);
+    silence.start();
+  } catch (e) {}
   return notifAudioCtx;
 }
 
@@ -4290,8 +4316,21 @@ function downloadBlob(blob, filename){
  * CLAUDE.md) — just grabs the current canvas frame as a PNG instead of a
  * video stream. No draw calls of its own, so it can never drift from what's
  * actually on screen. */
+function screenshotFormat(){
+  const el = $('screenshotFormat');
+  return el && el.value === 'jpg' ? 'jpg' : 'png';
+}
+function wireScreenshotFormat(){
+  const el = $('screenshotFormat');
+  if (!el) return;
+  try { if (localStorage.getItem('wtc-shot-format') === 'jpg') el.value = 'jpg'; } catch (e) {}
+  el.addEventListener('change', () => {
+    try { localStorage.setItem('wtc-shot-format', screenshotFormat()); } catch (e) {}
+  });
+}
 async function saveScreenshot(){
   await window.chatEmojiReady;
+  const shotFormat = screenshotFormat();
   const verdict = await WTCCredits.spendScreenshot();
   screenshotWatermark = !verdict.allowed;
   draw(previewCtx, performance.now());
@@ -4306,10 +4345,10 @@ async function saveScreenshot(){
   shotCanvas.toBlob((blob) => {
     if (!blob){ showToast('Screenshot failed — try again.'); return; }
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    downloadBlob(blob, `whatsapp-chat-${state.platform}-${stamp}.png`);
+    downloadBlob(blob, `whatsapp-chat-${state.platform}-${stamp}.${shotFormat}`);
     if (verdict.allowed) showToast('Screenshot saved');
     else promptAfterWatermark('screenshot');
-  }, 'image/png');
+  }, shotFormat === 'jpg' ? 'image/jpeg' : 'image/png', 0.92);
   screenshotWatermark = false;
 }
 
@@ -4335,6 +4374,49 @@ async function convertViaMp4Backend(blob){
   return await res.blob();
 }
 
+/* MP4 is the promised video format. A browser that can only record WebM gets
+ * told so when the studio opens (not after a take), and chooses whether WebM
+ * is fine. "Continue with WebM" is remembered; "Not now" asks again the next
+ * time Start recording is pressed. The local MP4 backend also counts as MP4. */
+const WEBM_OK_KEY = 'wtc-webm-ok';
+function canRecordMp4(){
+  if (!window.MediaRecorder) return true; // nothing can be recorded at all: a different problem
+  return MediaRecorder.isTypeSupported('video/mp4;codecs=avc1.42E01E') || MediaRecorder.isTypeSupported('video/mp4');
+}
+function webmAccepted(){
+  try { return localStorage.getItem(WEBM_OK_KEY) === '1'; } catch (e) { return false; }
+}
+function needsWebmConsent(){
+  return !canRecordMp4() && !mp4BackendAvailable && !webmAccepted();
+}
+let formatDialogOnOk = null;
+function showFormatDialog(onOk){
+  const dlg = $('formatDialog');
+  formatDialogOnOk = onOk || null;
+  if (!dlg.open) dlg.showModal();
+}
+function wireFormatDialog(){
+  const dlg = $('formatDialog');
+  $('formatDialogOkBtn').addEventListener('click', () => {
+    try { localStorage.setItem(WEBM_OK_KEY, '1'); } catch (e) {}
+    const next = formatDialogOnOk;
+    formatDialogOnOk = null;
+    dlg.close();
+    if (next) next();
+  });
+  $('formatDialogCloseBtn').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('close', () => { formatDialogOnOk = null; });
+  // On entering the studio, once the project (and, locally, the MP4 backend
+  // check) has settled. Never stacked on the sign-in dialog.
+  setTimeout(async () => {
+    await projectBooted;
+    if (mp4BackendCheckPromise) { try { await mp4BackendCheckPromise; } catch (e) {} }
+    if (!needsWebmConsent()) return;
+    const acct = $('accountDialog');
+    if (acct.open) acct.addEventListener('close', () => { if (needsWebmConsent()) showFormatDialog(); }, { once: true });
+    else showFormatDialog();
+  }, 0);
+}
 function pickMimeType(){
   const candidates = [
     'video/mp4;codecs=avc1.42E01E',
@@ -4452,6 +4534,7 @@ function makeRecorder(kind, canvas){
 
   ctrl.start = async function(){
     if (ctrl.state === 'recording' || ctrl.state === 'paused' || ctrl.state === 'processing') return;
+    if (needsWebmConsent()){ showFormatDialog(() => ctrl.start()); return; }
     // Unlock audio in the click gesture, then wait for stable emoji metrics.
     const notifCtx = ensureNotifAudioCtx();
     if (notifCtx && notifCtx.state === 'suspended') notifCtx.resume();
@@ -7147,6 +7230,8 @@ function wireTour(){
     await projectBooted;
     setTimeout(() => {
       if ($('accountDialog').open || anyRecorderActive()) return;
+      const fmt = $('formatDialog');
+      if (fmt.open){ fmt.addEventListener('close', () => setTimeout(() => { if (!anyRecorderActive()) startTour(); }, 300), { once: true }); return; }
       startTour();
     }, 700);
   }, 0);
@@ -7185,6 +7270,7 @@ function init(){
   $('fullRetryBtn').addEventListener('click', () => fullRecorder.start());
 
   $('screenshotBtn').addEventListener('click', () => saveScreenshot());
+  wireScreenshotFormat();
 
   $('replayPlayBtn').addEventListener('click', () => startReplay());
   $('replayPauseBtn').addEventListener('click', () => pauseReplay());
@@ -7194,6 +7280,7 @@ function init(){
 
   wireProjectsUI();
   wireTour();
+  wireFormatDialog();
   wireCreditLimitDialog();
 
   composerInputEl.addEventListener('keydown', (e) => {
