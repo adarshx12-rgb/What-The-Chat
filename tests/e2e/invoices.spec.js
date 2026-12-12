@@ -89,6 +89,14 @@ test('after paying, the status links to the new invoice', async ({ page }) => {
   await expect(page.locator('#packBtn')).toBeEnabled();
   await page.click('#packBtn');
   await expect.poll(() => page.evaluate(() => window.__rzp && window.__rzp.order_id)).toBe('order_e2e');
+  // Closed while Razorpay is open (it would cover it), back when Razorpay closes.
+  await expect(page.locator('#accountDialog')).toBeHidden();
+  await page.evaluate(() => window.__rzp.modal.ondismiss());
+  await expect(page.locator('#accountDialog')).toBeVisible();
+  await page.evaluate(() => { window.__rzp = null; });
+  await page.click('#packBtn');
+  await expect.poll(() => page.evaluate(() => window.__rzp && window.__rzp.order_id)).toBe('order_e2e');
+  await expect(page.locator('#accountDialog')).toBeHidden();
 
   const payId = 'pay_e2e_' + Date.now();
   const no = await issue(userId, payId);

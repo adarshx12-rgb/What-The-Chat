@@ -60,6 +60,7 @@
       pro: !!row.pro,
       admin: !!row.admin,
       proUntil: row.pro_until || null,
+      cancelled: !!row.cancelled,
       isAnonymous: !user || !!user.is_anonymous,
       email: (user && user.email) || null,
       offline: false,
@@ -346,7 +347,9 @@
 
   /* One-time credit pack. Credits arrive through the Razorpay webhook, so
    * after payment we poll until the balance goes up. */
-  async function buyCreditPack(currency){
+  // ui.onOpen / ui.onClose let the page hide its own modal dialog while
+  // Razorpay's window is up: a modal <dialog> would sit on top of it.
+  async function buyCreditPack(currency, ui = {}){
     const before = (entitlement && entitlement.credits) | 0;
     const data = await invokeBilling({ action: 'pack', currency });
     await loadCheckout();
@@ -361,6 +364,7 @@
         prefill: { email: (entitlement && entitlement.email) || '' },
         theme: { color: '#20BC59' },
         handler: async (resp) => {
+          if (ui.onClose) ui.onClose(true);
           for (let i = 0; i < 20; i++){
             const ent = await refresh();
             if (ent.credits > before) break;
@@ -368,13 +372,14 @@
           }
           resolve({ status: 'paid', paymentId: (resp && resp.razorpay_payment_id) || null });
         },
-        modal: { ondismiss: () => resolve({ status: 'dismissed', paymentId: null }) },
+        modal: { ondismiss: () => { if (ui.onClose) ui.onClose(false); resolve({ status: 'dismissed', paymentId: null }); } },
       });
+      if (ui.onOpen) ui.onOpen();
       rzp.open();
     });
   }
 
-  async function startCheckout(currency, interval){
+  async function startCheckout(currency, interval, ui = {}){
     const yearly = interval === 'year';
     const data = await invokeBilling({ action: 'create', currency, interval: yearly ? 'year' : 'month' });
     await loadCheckout();
@@ -387,11 +392,13 @@
         prefill: { email: (entitlement && entitlement.email) || '' },
         theme: { color: '#20BC59' },
         handler: async (resp) => {
+          if (ui.onClose) ui.onClose(true);
           await waitForPro();
           resolve({ status: 'paid', paymentId: (resp && resp.razorpay_payment_id) || null });
         },
-        modal: { ondismiss: () => resolve({ status: 'dismissed', paymentId: null }) },
+        modal: { ondismiss: () => { if (ui.onClose) ui.onClose(false); resolve({ status: 'dismissed', paymentId: null }); } },
       });
+      if (ui.onOpen) ui.onOpen();
       rzp.open();
     });
   }
@@ -432,6 +439,7 @@
     await ready();
     const { error } = await sb.functions.invoke('billing', { body: { action: 'cancel' } });
     if (error) throw new Error('Could not cancel. Try again or contact us.');
+    setEntitlement(Object.assign({}, entitlement, { cancelled: true }));
   }
 
   /* Deletes the signed-in account on the server (email, credits, history;

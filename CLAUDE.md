@@ -400,6 +400,15 @@ Spec `docs/superpowers/specs/2026-12-09-gst-invoices-design.md`, plan `docs/supe
 - `supabase/snippets/gst-report.sql`: monthly GSTR-1 / 3B figures.
 - **Test infra:** the e2e fixture now marks the first-run tour done (it blocked every studio test). Five e2e tests were already failing before this work (homepage "signed-in session shows Account", four in `watermark-recording.spec.js`); not fixed here.
 
+## Checkout fixes from Razorpay test mode (December 13 2026)
+
+- **The account dialog must close while Razorpay Checkout is open** (`checkoutUi` in `wireAccountUI()`, the `ui.onOpen` / `ui.onClose` arguments of `buyCreditPack()` / `startCheckout()`). It is a modal `<dialog>`, so it sits in the browser's top layer and covered Razorpay's window: nobody could pay. Stubbed e2e tests can't show this, so check the real Checkout after touching either.
+- **Cancelled plans are remembered:** `profiles.cancelled_subscription_id` (migration `20261213120000_cancelled_plan.sql`), written by the billing `cancel` action. `entitlement_json` returns `cancelled` when it equals the current subscription id, so a new subscription is never shown as cancelled. Razorpay keeps reporting `active` until the paid period ends.
+- **Cancel button:** the first click swipes red across it ("Confirm cancel"), the second cancels. Then the button is replaced by a red "Plan cancelled" notice (`#planCancelled`). Closing the dialog disarms it.
+- **USD Pro fails on Indian cards** ("Currency is not supported"), while the one-time USD pack works. `#usdCardNote` beside the USD price says to choose ₹ INR.
+- **Creating Razorpay plans:** the dashboard form starts at ₹ and Month every time, and plans can't be edited. Check `period` and `currency` through the API before using a plan id.
+- Test-mode keys and plan ids: gitignored `supabase/functions/.env.razorpay-test`. Paid in test mode: pack INR and USD, yearly USD on a foreign card (export invoice), monthly INR (IGST). Not tested yet: renewals, UPI, yearly INR, Razorpay's own webhook delivery (a local script relayed the events).
+
 ## Mobile recording hardening (October 30 2026)
 
 - **No local-network probe on the live site:** `checkMp4Backend()` skips the `127.0.0.1:8787` fetch unless `LOCAL_STUDIO`, because Chrome now shows a "access devices on your local network" prompt for it. The live Ready text reads "Saves the video to your device."

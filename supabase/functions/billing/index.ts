@@ -129,12 +129,16 @@ Deno.serve(async (req) => {
   if (body.action === 'cancel') {
     const subId = profile?.razorpay_subscription_id;
     if (!subId) return json({ error: 'no_subscription' }, 404);
+    if (profile.cancelled_subscription_id === subId) return json({ ok: true });
     const res = await fetch(`https://api.razorpay.com/v1/subscriptions/${subId}/cancel`, {
       method: 'POST',
       headers: { authorization: razorpayAuth(), 'content-type': 'application/json' },
       body: JSON.stringify({ cancel_at_cycle_end: 1 }),
     });
     if (!res.ok) { console.error('razorpay cancel failed', await res.text()); return json({ error: 'razorpay_error' }, 502); }
+    // The cancel already worked, so a failed save is only logged.
+    const { error: saveErr } = await admin.from('profiles').update({ cancelled_subscription_id: subId }).eq('user_id', user.id);
+    if (saveErr) console.error('cancel: could not save', saveErr.message);
     return json({ ok: true }); // pro stays until the webhook ends it at cycle end
   }
 

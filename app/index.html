@@ -875,6 +875,15 @@
   .dangerZone .helperText{margin:0;}
   .btnDanger{color:#e5484d;}
   .btnDanger[data-armed="true"]{background:#e5484d;color:#fff;border-color:#e5484d;}
+  /* Cancel plan: the first click swipes red across the button. */
+  #proSection{display:flex;flex-direction:column;gap:10px;}
+  #proSection p{margin:0;}
+  #accountDialog #cancelPlanBtn{background-image:linear-gradient(#c4271c,#c4271c);background-repeat:no-repeat;background-size:0 100%;
+    transition:background-size .38s cubic-bezier(.2,.7,.2,1), color .2s ease .08s, border-color .2s ease;}
+  #accountDialog #cancelPlanBtn[data-armed="true"]{background-size:100% 100%;color:#fff;border-color:#c4271c;opacity:1;}
+  .planCancelled{display:flex;flex-direction:column;gap:4px;padding:12px;background:#fdeceb;border:1px solid #c4271c;border-left-width:5px;color:#09172e;font-size:13px;line-height:1.45;}
+  .planCancelled strong{color:#a81e14;font-size:14px;}
+  @media (prefers-reduced-motion:reduce){#accountDialog #cancelPlanBtn{transition:none;}}
   .planToggles .seg{flex:1 1 auto;}
   .planToggles .segbtn{white-space:nowrap;flex:1 1 auto;}
   /* The account dialog is a white window like the homepage's, in both studio
@@ -1050,6 +1059,7 @@
           </div>
           <p class="planPrice" id="planPrice"></p>
           <p class="helperText planTotal" id="planTotal" hidden></p>
+          <p class="helperText" id="usdCardNote" hidden>Paying with an Indian card? Choose ₹ INR.</p>
           <button type="button" class="btnPrimary btnBlock" id="upgradeBtn">Upgrade to Pro</button>
         </div>
         <div class="planCard" id="packCard">
@@ -1060,6 +1070,10 @@
         </div>
         <div id="proSection" hidden>
           <p id="proUntilText"></p>
+          <div class="planCancelled" id="planCancelled" role="status" tabindex="-1" hidden>
+            <strong>Plan cancelled</strong>
+            <span id="planCancelledText"></span>
+          </div>
           <button type="button" class="btnBlock" id="cancelPlanBtn">Cancel plan</button>
         </div>
         <p class="helperText" id="billingStatus" aria-live="polite"></p>
@@ -5597,6 +5611,7 @@ function renderPlan(ent){
   per.textContent = billingInterval === 'year' ? ' / year · 2 months free' : ' / month';
   $('planPrice').replaceChildren(document.createTextNode((billingInterval === 'year' ? prices.year : prices.month) + gst), per);
   const planTotal = billingInterval === 'year' ? prices.yearTotal : prices.monthTotal;
+  $('usdCardNote').hidden = inr;
   $('planTotal').hidden = !inr || !planTotal;
   $('planTotal').textContent = planTotal ? planTotal + ' incl. GST' : '';
   $('packTotal').hidden = !inr || !prices.packTotal;
@@ -5607,6 +5622,12 @@ function renderPlan(ent){
   if (ent && ent.pro) $('proUntilText').textContent = ent.proUntil
     ? 'Pro is active until ' + new Date(ent.proUntil).toLocaleDateString() + '.'
     : 'Pro is active.';
+  const cancelled = !!(ent && ent.pro && ent.cancelled);
+  $('proUntilText').hidden = cancelled;
+  $('cancelPlanBtn').hidden = cancelled;
+  $('planCancelled').hidden = !cancelled;
+  if (cancelled) $('planCancelledText').textContent = 'You won’t be charged again. Pro stays active until '
+    + (ent.proUntil ? new Date(ent.proUntil).toLocaleDateString() : 'the end of this billing period') + '.';
 }
 
 function renderAccount(ent){
@@ -5707,13 +5728,23 @@ function wireAccountUI(){
     renderPlan(WTCCredits.get());
   });
 
+  // This modal dialog would cover Razorpay's window, so it closes while
+  // checkout is open and comes back when the buyer pays or cancels.
+  const checkoutUi = {
+    onOpen: () => dialog.close(),
+    onClose: (paid) => {
+      if (!dialog.open) dialog.showModal();
+      if (paid) $('billingStatus').textContent = 'Payment received. Updating your account…';
+    },
+  };
+
   $('packBtn').addEventListener('click', async () => {
     const btn = $('packBtn');
     btn.disabled = true;
     $('billingStatus').textContent = 'Opening checkout…';
     try {
       const before = WTCCredits.get().credits;
-      const result = await WTCCredits.buyCreditPack(billingCurrency);
+      const result = await WTCCredits.buyCreditPack(billingCurrency, checkoutUi);
       if (result.status === 'paid'){
         showPaidStatus(result.paymentId, WTCCredits.get().credits > before ? 'Credits added.' : 'Credits arrive within a minute.');
       } else $('billingStatus').textContent = '';
@@ -5729,7 +5760,7 @@ function wireAccountUI(){
     btn.disabled = true;
     $('billingStatus').textContent = 'Opening checkout…';
     try {
-      const result = await WTCCredits.startCheckout(billingCurrency, billingInterval);
+      const result = await WTCCredits.startCheckout(billingCurrency, billingInterval, checkoutUi);
       if (result.status === 'paid'){
         showPaidStatus(result.paymentId, WTCCredits.get().pro ? 'Welcome to Pro.' : 'Pro turns on within a minute.');
       } else $('billingStatus').textContent = '';
@@ -5773,22 +5804,30 @@ function wireAccountUI(){
     }
   });
 
-  let cancelArmed = false;
-  $('cancelPlanBtn').addEventListener('click', async () => {
-    const btn = $('cancelPlanBtn');
-    if (!cancelArmed){ cancelArmed = true; btn.textContent = 'Confirm cancel'; return; }
-    btn.disabled = true;
+  const cancelBtn = $('cancelPlanBtn');
+  const disarmCancel = () => {
+    if (cancelBtn.disabled) return; // a cancel is on its way
+    delete cancelBtn.dataset.armed;
+    cancelBtn.textContent = 'Cancel plan';
+  };
+  dialog.addEventListener('close', disarmCancel);
+  cancelBtn.addEventListener('click', async () => {
+    $('billingStatus').textContent = '';
+    if (!cancelBtn.dataset.armed){
+      cancelBtn.dataset.armed = 'true';
+      cancelBtn.textContent = 'Confirm cancel';
+      return;
+    }
+    cancelBtn.disabled = true;
+    cancelBtn.textContent = 'Cancelling…';
     try {
-      await WTCCredits.cancelPlan();
-      const ent = WTCCredits.get();
-      $('billingStatus').textContent = 'Cancelled. Pro stays active until '
-        + (ent.proUntil ? new Date(ent.proUntil).toLocaleDateString() : 'the end of this billing period') + '.';
+      await WTCCredits.cancelPlan(); // renderPlan() swaps the button for the notice
+      if (dialog.open) $('planCancelled').focus();
     } catch (err) {
       $('billingStatus').textContent = err.message;
     } finally {
-      cancelArmed = false;
-      btn.textContent = 'Cancel plan';
-      btn.disabled = false;
+      cancelBtn.disabled = false;
+      disarmCancel();
     }
   });
 

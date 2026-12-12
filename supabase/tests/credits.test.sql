@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(52);
+select plan(55);
 
 -- RLS guard: fails if ANY table in public/private (now or added later) lacks RLS.
 select is(
@@ -133,6 +133,15 @@ select is((select count(*)::int from cron.job where jobname = 'wtc-cleanup-rate-
 insert into private.visitor_ip_grants (ip_hash, day, grants) values ('old', current_date - 5, 1);
 select private.cleanup_rate_limits();
 select is((select count(*)::int from private.visitor_ip_grants where ip_hash = 'old'), 0, 'cleanup removes old visitor IP rows');
+
+-- Cancelled plan ---------------------------------------------------------------
+update public.profiles set plan = 'pro', pro_until = now() + interval '20 days', razorpay_subscription_id = 'sub_a'
+ where user_id = '22222222-2222-2222-2222-222222222222';
+select is((select private.entitlement_json(p) ->> 'cancelled' from public.profiles p where user_id = '22222222-2222-2222-2222-222222222222'), 'false', 'a running plan is not cancelled');
+update public.profiles set cancelled_subscription_id = 'sub_a' where user_id = '22222222-2222-2222-2222-222222222222';
+select is((select private.entitlement_json(p) ->> 'cancelled' from public.profiles p where user_id = '22222222-2222-2222-2222-222222222222'), 'true', 'cancelling the current subscription shows as cancelled');
+update public.profiles set razorpay_subscription_id = 'sub_b' where user_id = '22222222-2222-2222-2222-222222222222';
+select is((select private.entitlement_json(p) ->> 'cancelled' from public.profiles p where user_id = '22222222-2222-2222-2222-222222222222'), 'false', 'a new subscription is not cancelled');
 
 -- Account deletion -----------------------------------------------------------
 reset role;

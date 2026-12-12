@@ -29,6 +29,8 @@ test('upgrade opens Razorpay checkout with the created subscription', async ({ p
   await expect(page.locator('#planPrice')).toContainText('$8');
   await page.click('#upgradeBtn');
   await expect.poll(() => page.evaluate(() => window.__rzp && window.__rzp.subscription_id)).toBe('sub_e2e');
+  // A modal <dialog> sits above everything, so it would cover Razorpay's window.
+  await expect(page.locator('#accountDialog')).toBeHidden();
 
   // Webhook lands (simulated), then Checkout reports success.
   await admin.from('profiles').update({ plan: 'pro', pro_until: new Date(Date.now() + 30 * 864e5).toISOString() }).eq('user_id', userId);
@@ -59,7 +61,56 @@ test('cancel asks for confirmation, then calls billing cancel', async ({ page })
   await expect(page.locator('#cancelPlanBtn')).toHaveText('Confirm cancel');
   await page.click('#cancelPlanBtn');
   await expect.poll(() => body && body.action).toBe('cancel');
-  await expect(page.locator('#billingStatus')).toContainText('stays active until');
+  await expect(page.locator('#planCancelled')).toContainText('Plan cancelled');
+  await expect(page.locator('#planCancelled')).toContainText('won’t be charged again');
+  await expect(page.locator('#planCancelled')).toContainText('stays active until');
+  await expect(page.locator('#cancelPlanBtn')).toBeHidden();
+});
+
+test('closing the dialog disarms the cancel button', async ({ page }) => {
+  await signedInStudio(page);
+  await setProfile(page, { plan: 'pro', pro_until: new Date(Date.now() + 30 * 864e5).toISOString() });
+  await page.click('#creditsChip');
+  await page.click('#cancelPlanBtn');
+  await expect(page.locator('#cancelPlanBtn')).toHaveAttribute('data-armed', 'true');
+  await page.click('#accountCloseBtn');
+  await page.click('#creditsChip');
+  await expect(page.locator('#cancelPlanBtn')).toHaveText('Cancel plan');
+  await expect(page.locator('#cancelPlanBtn')).not.toHaveAttribute('data-armed', 'true');
+});
+
+test('a failed cancel keeps the plan and the button', async ({ page }) => {
+  await page.route('**/functions/v1/billing', (route) => route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"razorpay_error"}' }));
+  await signedInStudio(page);
+  await setProfile(page, { plan: 'pro', pro_until: new Date(Date.now() + 30 * 864e5).toISOString() });
+  await page.click('#creditsChip');
+  await page.click('#cancelPlanBtn');
+  await page.click('#cancelPlanBtn');
+  await expect(page.locator('#billingStatus')).toContainText('Could not cancel');
+  await expect(page.locator('#cancelPlanBtn')).toHaveText('Cancel plan');
+  await expect(page.locator('#planCancelled')).toBeHidden();
+});
+
+test('a cancelled plan is still shown as cancelled after a reload', async ({ page }) => {
+  await signedInStudio(page);
+  await setProfile(page, { plan: 'pro', pro_until: new Date(Date.now() + 30 * 864e5).toISOString(), razorpay_subscription_id: 'sub_old', cancelled_subscription_id: 'sub_old' });
+  await page.reload();
+  await page.evaluate(() => WTCCredits.ready());
+  await page.click('#creditsChip');
+  await expect(page.locator('#planCancelled')).toBeVisible();
+  await expect(page.locator('#cancelPlanBtn')).toBeHidden();
+  await setProfile(page, { razorpay_subscription_id: 'sub_new' });
+  await expect(page.locator('#planCancelled')).toBeHidden();
+  await expect(page.locator('#cancelPlanBtn')).toBeVisible();
+});
+
+test('USD shows the Indian-card note, INR does not', async ({ page }) => {
+  await signedInStudio(page);
+  await page.click('#creditsChip');
+  await page.click('#currencyToggle [data-currency="USD"]');
+  await expect(page.locator('#usdCardNote')).toHaveText('Paying with an Indian card? Choose ₹ INR.');
+  await page.click('#currencyToggle [data-currency="INR"]');
+  await expect(page.locator('#usdCardNote')).toBeHidden();
 });
 
 test('admins see Admin and no plan card or cancel button', async ({ page }) => {
