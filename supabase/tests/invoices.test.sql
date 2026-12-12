@@ -11,6 +11,8 @@ delete from private.app_settings where key in
 insert into private.app_settings (key, value) values
   ('seller_legal_name', 'Test Seller'), ('seller_trade_name', 'Texting Studio'), ('seller_address', 'Test address'),
   ('seller_state_code', '35'), ('seller_gstin', '35AAAAA0000A1Z5'), ('sac_code', '998314'), ('lut_arn', 'AD350000000000X');
+-- Start from an empty table even if earlier local runs left invoices (rolled back below).
+truncate public.invoices;
 delete from private.invoice_counters;
 
 insert into auth.users (id, email) values

@@ -97,10 +97,15 @@ insert into private.app_settings (key, value) values
   ('seller_address', '<full registered address from the GST certificate>'),
   ('seller_state_code', '35'),
   ('seller_gstin', '<GSTIN>'),
-  ('sac_code', '<SAC confirmed with a CA, e.g. 998314>'),
+  ('sac_code', '998439'),
   ('lut_arn', '<LUT ARN for this financial year>')
 on conflict (key) do update set value = excluded.value;
 ```
+
+SAC **998439** (Other on-line content n.e.c.) was chosen 2026-12-12 from the GST Council's
+explanatory notes: it covers "software that is intended to be executed on-line", paid by
+subscription. 998315 (hosted leased software) is the nearest alternative; 998314 is custom
+development and doesn't fit. All are 18%. Not yet confirmed by a CA.
 
 Update `lut_arn` each April when the new LUT is filed (export invoices need it).
 Changing a setting never alters invoices already issued.

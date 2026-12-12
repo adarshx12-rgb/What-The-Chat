@@ -37,7 +37,7 @@ test('the buyer sees a GST tax invoice with the CGST and UTGST split', async ({ 
   await expect(doc).toContainText('35AAAAA0000A1Z5');
   await expect(doc).toContainText('Test address, Test City');
   await expect(doc).toContainText('Andaman and Nicobar Islands (35)');
-  await expect(doc).toContainText('998314');
+  await expect(doc).toContainText('998439');
   await expect(doc).toContainText('CGST 9%');
   await expect(doc).toContainText('UTGST 9%');
   await expect(doc).not.toContainText('IGST');
