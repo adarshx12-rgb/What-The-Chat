@@ -98,7 +98,7 @@ test("real converter works within budget and rejects uploads before parsing once
   for (let i = 0; i < 8; i++) {
     assert.equal((await fetch(`${url}/health`)).status, 200);
     assert.equal((await fetch(`${url}/convert`, { method: "OPTIONS", headers: {
-      Origin: "https://textingstudio.com", "Access-Control-Request-Method": "POST",
+      Origin: "http://localhost:8080", "Access-Control-Request-Method": "POST",
     } })).status, 204);
   }
   const video = execFileSync(require("ffmpeg-static"), [
@@ -119,14 +119,21 @@ test("real converter works within budget and rejects uploads before parsing once
   }
   // Malformed multipart would return 400 if it reached Multer.
   const denied = await fetch(`${url}/convert`, { method: "POST", headers: {
-    "Content-Type": "multipart/form-data", Origin: "https://textingstudio.com",
+    "Content-Type": "multipart/form-data", Origin: "http://localhost:8080",
     "X-Forwarded-For": "203.0.113.1",
   }, body: "malformed upload" });
   assert.equal(denied.status, 429);
-  assert.equal(denied.headers.get("Access-Control-Allow-Origin"), "https://textingstudio.com");
+  assert.equal(denied.headers.get("Access-Control-Allow-Origin"), "http://localhost:8080");
   assert.equal(denied.headers.get("Access-Control-Expose-Headers"), "Retry-After");
   const body = await denied.json();
   assert.ok(body.retryAfter > 0 && body.retryAfter <= 60);
   assert.equal(Number(denied.headers.get("Retry-After")), body.retryAfter);
   assert.equal((await fetch(`${url}/health`)).status, 200);
+});
+
+test("other websites are refused, this computer's studio is not", () => {
+  const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "server.js"), "utf8");
+  const pattern = new Function("return " + /const LOCAL_ORIGIN = (.+);/.exec(source)[1])();
+  for (const ok of ["null", "http://localhost:8080", "http://127.0.0.1", "https://localhost"]) assert.ok(pattern.test(ok), ok);
+  for (const bad of ["https://evil.example", "http://localhost.evil.example", "http://127.0.0.1.evil.example:80", "https://textingstudio.com"]) assert.ok(!pattern.test(bad), bad);
 });

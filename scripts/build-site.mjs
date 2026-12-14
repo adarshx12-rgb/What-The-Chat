@@ -2,7 +2,8 @@
 // real build step: this is an allowlist, so local tooling (server/, tests/,
 // supabase/, output/, docs) and the large source files in assets/ (raw demo
 // videos, wallpaper source art) never get published. See DEPLOYMENT.md.
-import { cpSync, mkdirSync, rmSync, existsSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { cpSync, mkdirSync, readFileSync, rmSync, existsSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -43,6 +44,38 @@ const FILES = [
 
 const MAX_BYTES = 25 * 1024 * 1024; // Cloudflare Pages per-file limit
 
+// Content-Security-Policy, added to the published pages only. Inline scripts
+// are allowed by hash, so injected ones never run. Razorpay, Turnstile,
+// Supabase and Cloudflare Web Analytics (added by Cloudflare) are the only
+// outside services. Frames may be any https page,
+// because a bank's payment check can open inside Razorpay's window.
+// `frame-ancestors` can't be set here; it stays in _headers.
+function withCsp(html, file){
+  const hashes = [...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)]
+    .filter(([, attrs = '']) => !/\ssrc=|ld\+json/.test(attrs))
+    // Browsers hash the text after turning CRLF into LF.
+    .map((m) => `'sha256-${createHash('sha256').update(m[2].replace(/\r\n/g, '\n')).digest('base64')}'`);
+  const supabase = 'qmlhbpwbhcdefwbixcrh.supabase.co';
+  const csp = [
+    "default-src 'self'",
+    `script-src 'self' ${hashes.join(' ')} https://cdn.jsdelivr.net/npm/@supabase/ https://challenges.cloudflare.com https://static.cloudflareinsights.com https://*.razorpay.com`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.razorpay.com",
+    "font-src 'self' data: https://fonts.gstatic.com https://*.razorpay.com",
+    "img-src 'self' data: blob: https://*.razorpay.com",
+    "media-src 'self' data: blob:",
+    `connect-src 'self' data: blob: https://${supabase} wss://${supabase} https://challenges.cloudflare.com https://cloudflareinsights.com https://*.razorpay.com`,
+    'frame-src https:',
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self' https://*.razorpay.com",
+  ].join('; ');
+  const at = /<meta charset="?utf-8"?\s*\/?>/i.exec(html);
+  if (!at) throw new Error(file + ' has no <meta charset> to put the security policy after');
+  const end = at.index + at[0].length;
+  return `${html.slice(0, end)}\n<meta http-equiv="Content-Security-Policy" content="${csp}">${html.slice(end)}`;
+}
+
 rmSync(out, { recursive: true, force: true });
 let total = 0;
 for (const f of FILES){
@@ -51,7 +84,8 @@ for (const f of FILES){
   const size = statSync(src).size;
   if (size > MAX_BYTES) throw new Error(f + ' is over the 25 MB Cloudflare Pages limit');
   mkdirSync(dirname(join(out, f)), { recursive: true });
-  cpSync(src, join(out, f));
+  if (f.endsWith('.html')) writeFileSync(join(out, f), withCsp(readFileSync(src, 'utf8'), f));
+  else cpSync(src, join(out, f));
   total += size;
 }
 console.log(`dist/: ${FILES.length} files, ${(total / 1024 / 1024).toFixed(1)} MB`);

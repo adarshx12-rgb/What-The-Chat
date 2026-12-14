@@ -78,9 +78,34 @@ export function reusableSubscriptionId(sub: any, planId: string, loc: Location):
   return sub.notes?.country === loc.country && (sub.notes?.state ?? null) === loc.state ? sub.id : null;
 }
 
+// What to do with the customer's earlier subscription before starting a new
+// one, so nobody is ever charged by two. 'sync': it is paid up and only our
+// record is behind. 'wait': paid moments ago, the webhook is on its way.
+const WAIT_SECONDS = 3600;
+// deno-lint-ignore no-explicit-any
+export function earlierSubscriptionAction(sub: any, nowMs: number): 'none' | 'sync' | 'wait' | 'cancel' {
+  if (!sub || !cancellableStatus(sub.status)) return 'none';
+  const now = nowMs / 1000;
+  if (sub.status === 'active' && typeof sub.current_end === 'number' && sub.current_end > now) return 'sync';
+  if (sub.status === 'authenticated' && typeof sub.created_at === 'number' && sub.created_at > now - WAIT_SECONDS) return 'wait';
+  return 'cancel';
+}
+
+// A payment that was fully refunded, or lost in a dispute. Partial refunds
+// change nothing.
+// deno-lint-ignore no-explicit-any
+export function revokedPayment(event: any): { paymentId: string; reason: string } | null {
+  const pay = event?.payload?.payment?.entity;
+  if (!pay || typeof pay.id !== 'string') return null;
+  if (event.event === 'refund.processed') {
+    return typeof pay.amount === 'number' && pay.amount > 0 && pay.amount_refunded >= pay.amount ? { paymentId: pay.id, reason: 'refund' } : null;
+  }
+  return event.event === 'payment.dispute.lost' ? { paymentId: pay.id, reason: 'dispute' } : null;
+}
+
 // Subscription states that can still charge the customer, so they must be
 // cancelled before an account is deleted.
-const CANCELLABLE = new Set(['created', 'authenticated', 'active', 'pending', 'halted']);
+const CANCELLABLE = new Set(['created', 'authenticated', 'active', 'pending', 'halted', 'paused']);
 export function cancellableStatus(status: unknown): boolean {
   return typeof status === 'string' && CANCELLABLE.has(status);
 }

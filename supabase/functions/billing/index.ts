@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2';
-import { cancellableStatus, packOrderFor, planIdFor, reusableSubscriptionId } from '../_shared/razorpay.ts';
+import { cancellableStatus, earlierSubscriptionAction, packOrderFor, planIdFor, profileUpdateForEvent, reusableSubscriptionId } from '../_shared/razorpay.ts';
 import { corsHeaders } from '../_shared/cors.ts';
 import { cleanLocation, currencyFor, type Location, locationNotes } from '../_shared/gst.ts';
 
@@ -14,6 +14,14 @@ function razorpayAuth() {
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false },
 });
+
+function cancelNow(subId: string) {
+  return fetch(`https://api.razorpay.com/v1/subscriptions/${subId}/cancel`, {
+    method: 'POST',
+    headers: { authorization: razorpayAuth(), 'content-type': 'application/json' },
+    body: JSON.stringify({ cancel_at_cycle_end: 0 }),
+  });
+}
 
 function subscriptionNotes(userId: string, interval: string, loc: Location) {
   return { user_id: userId, item: interval === 'year' ? 'pro_year' : 'pro_month', ...locationNotes(loc) };
@@ -79,11 +87,7 @@ Deno.serve(async (req) => {
       const res = await fetch(`https://api.razorpay.com/v1/subscriptions/${subId}`, { headers: { authorization: razorpayAuth() } });
       const sub = res.ok ? await res.json() : null;
       if (sub && cancellableStatus(sub.status)) {
-        const cancel = await fetch(`https://api.razorpay.com/v1/subscriptions/${subId}/cancel`, {
-          method: 'POST',
-          headers: { authorization: razorpayAuth(), 'content-type': 'application/json' },
-          body: JSON.stringify({ cancel_at_cycle_end: 0 }),
-        });
+        const cancel = await cancelNow(subId);
         if (!cancel.ok) { console.error('delete: razorpay cancel failed', await cancel.text()); return json({ error: 'razorpay_error' }, 502); }
       } else if (!res.ok && res.status !== 404) {
         console.error('delete: razorpay lookup failed', res.status);
@@ -111,8 +115,28 @@ Deno.serve(async (req) => {
     const existing = profile?.razorpay_subscription_id;
     if (existing) {
       const prev = await fetch(`https://api.razorpay.com/v1/subscriptions/${existing}`, { headers: { authorization: razorpayAuth() } });
-      const reuse = reusableSubscriptionId(prev.ok ? await prev.json() : null, planId, loc);
+      // Can't tell what it is doing: don't risk charging the customer twice.
+      if (!prev.ok && prev.status !== 404 && prev.status !== 400) {
+        console.error('create: razorpay lookup failed', prev.status);
+        return json({ error: 'razorpay_error' }, 502);
+      }
+      const old = prev.ok ? await prev.json() : null;
+      const reuse = reusableSubscriptionId(old, planId, loc);
       if (reuse) return json({ subscription_id: reuse, key_id: Deno.env.get('RAZORPAY_KEY_ID') });
+      const action = earlierSubscriptionAction(old, Date.now());
+      if (action === 'wait') return json({ error: 'payment_processing' }, 409);
+      if (action === 'sync') {
+        const change = profileUpdateForEvent({ event: 'subscription.activated', payload: { subscription: { entity: { ...old, notes: { user_id: user.id } } } } }, Date.now())!;
+        const { error } = await admin.rpc('apply_subscription_event', {
+          p_user: user.id, p_subscription: existing, p_active: true, p_until: change.update.pro_until,
+        });
+        if (error) { console.error('create: sync failed', error.message); return json({ error: 'server_error' }, 500); }
+        return json({ error: 'already_pro' }, 409);
+      }
+      if (action === 'cancel') {
+        const cancel = await cancelNow(existing);
+        if (!cancel.ok) { console.error('create: could not cancel the earlier subscription', await cancel.text()); return json({ error: 'razorpay_error' }, 502); }
+      }
     }
     const res = await fetch('https://api.razorpay.com/v1/subscriptions', {
       method: 'POST',
@@ -121,7 +145,14 @@ Deno.serve(async (req) => {
     });
     const sub = await res.json();
     if (!res.ok) { console.error('razorpay create failed', sub); return json({ error: 'razorpay_error' }, 502); }
-    await admin.from('profiles').update({ razorpay_subscription_id: sub.id }).eq('user_id', user.id);
+    // Only if nothing changed meanwhile (two tabs): the loser is cancelled.
+    const mine = admin.from('profiles').update({ razorpay_subscription_id: sub.id }).eq('user_id', user.id);
+    const { data: saved, error: saveErr } = await (existing ? mine.eq('razorpay_subscription_id', existing) : mine.is('razorpay_subscription_id', null)).select('user_id');
+    if (saveErr || !saved?.length) {
+      console.error('create: subscription not saved', saveErr?.message ?? 'changed meanwhile');
+      await cancelNow(sub.id);
+      return json({ error: 'try_again' }, 409);
+    }
     return json({ subscription_id: sub.id, key_id: Deno.env.get('RAZORPAY_KEY_ID') });
   }
 

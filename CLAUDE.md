@@ -258,7 +258,7 @@ This folder **is** a git repository now (it wasn't in earlier sessions — that 
 
 ## Post-recording player with a pattern (November 1 2026)
 
-- Browsers can't block OS screenshots or screen recording. A faint repeating "Texting Studio" pattern was first laid over the live editing preview, but the creator removed it there (Nov 1 2026), because it felt odd to new users. **The editing preview stays clean.** The first-click explanation popup was removed with it.
+- Browsers can't block OS screenshots or screen recording. A faint repeating "Texting Studio" pattern was first laid over the live editing preview, but the creator removed it there (Nov 1 2026), because it felt odd to new users. The first-click explanation popup was removed with it. **Back on the live preview since Dec 14 2026 (creator's request, so screenshots aren't free exports):** `#previewWm` inside `.phone-frame` plus the note `#previewWmNote`, for everyone without Pro, including people with credits. DOM only, never in exports. It is on until the account is confirmed as Pro, has a dark and a light copy so it shows on any colour, and gets stronger and denser (`.strong`, `syncPatternStrength()`) on any wallpaper other than the default, because of green screens. Keying out the green still leaves the words on the messages. Test: `tests/e2e/preview-pattern.spec.js` (mocked, no Docker).
 - After Stop, the recorder panel shows `#fullTakePlayer`: a small 9:16 `<video>` of the take just recorded (object URL of `ctrl.lastBlob`, set in `deliver()`, revoked on the next take; shown only in the Complete state by `setButtons()`), with `#fullTakeWm` (the pattern, a DOM layer with `pointer-events:none`) over it and the note "Preview only. Your saved video has no pattern." The downloaded/shared file is untouched.
 - The pattern and note are hidden for Pro/admin (`syncPreviewWatermark(ent)`, called from `renderAccount()`). Right-click on the editing preview is still blocked (`wirePreviewWatermark()`).
 - Don't confuse it with the canvas `drawWatermark()`, which marks *exports* when credits run out or past the free 60 s. That one is unchanged.
@@ -464,3 +464,19 @@ Spec `docs/superpowers/specs/2026-12-09-gst-invoices-design.md`, plan `docs/supe
 - Homepage phone menu: tapping a link closes it instantly on purpose, because a shrinking menu would move the section being scrolled to.
 - Pages cross-fade into each other (`@view-transition`).
 - **Credits are split-flap tiles** (`setCreditsText()` / `flipTile()`, used by `#creditsChipText` and `#accountBalance`): digits flip down (red tint) when credits are spent and up with an extra full turn (green tint) when added. The tiles hold the final number immediately and the flipping halves are an `aria-hidden` cover, so text, tests and screen readers never see in-between numbers. Below 480px the chip hides the word "credits" so a 3-digit balance fits the header.
+
+## Google sign-in on our own domain (December 14 2026)
+
+- "Continue with Google" goes straight to Google and returns to `textingstudio.com/` or `/app/` with an ID token (`startDirectGoogle()` / `takeGoogleReturn()` / `finishDirectGoogle()` in `assets/credits.js`), so Google shows our domain, not `*.supabase.co`. Visitors are linked with `linkIdentity`; an existing account falls back to `signInWithIdToken`.
+- `googleRedirects` in `credits-config.js` must match the authorised redirect URIs in Google Cloud **exactly**, or Google shows `redirect_uri_mismatch`. Any other address (localhost, previews) uses the old Supabase redirect, which must stay authorised too.
+- Test: `tests/e2e/google-direct.spec.js` (all mocked, no Docker).
+
+## Security pass (December 14 2026)
+
+- **One live subscription per customer:** before billing `create` starts a plan, `earlierSubscriptionAction()` cancels, reuses, waits for or syncs the earlier one. The webhook changes plans only through `apply_subscription_event()`: an old subscription ending never removes Pro, and a late event never shortens paid time.
+- **Refunds and lost disputes** (`revoke_payment()`, once per payment): a pack loses its credits (never below 0), a Pro payment ends Pro. Partial refunds change nothing. The subscription itself and the credit note are still handled by hand.
+- **Invoices** carry the account email, not the one typed into Razorpay.
+- **Content-Security-Policy** is a `<meta>` tag added by `scripts/build-site.mjs` to `dist/` only, with a hash per inline script. The source files have none, so **a new outside script, API, font or image host must be added to `withCsp()`** and checked in a built copy, or it silently fails on the live site. No inline `onclick=` handlers. HSTS is in `_headers`.
+- **Sign-in links** this browser didn’t ask for (last hour) show a confirm with the account email (`guardSessionLink()`), so a crafted link can’t quietly switch accounts. Links opened on another device still work.
+- The local MP4 converter refuses every website except `file://` and localhost.
+- Tests: `supabase/tests/subscriptions.test.sql`, `tests/e2e/session-link.spec.js`, `tests/integration/webhook.test.js`.

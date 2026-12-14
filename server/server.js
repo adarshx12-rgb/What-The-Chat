@@ -35,13 +35,17 @@ const HOST = "127.0.0.1";
 const app = express();
 app.disable("x-powered-by");
 
-// This tool only ever runs on the user's own machine and is only ever
-// reachable from pages the user opened themselves (localhost or a local
-// file:// page). There is no sensitive data involved (just chat-story
-// video clips), so allowing all origins is fine and keeps setup simple —
-// it avoids needing to special-case "file://" (which browsers usually
-// send as the literal Origin header "null").
-app.use(cors({ origin: true, exposedHeaders: ["Retry-After"] }));
+// Only the studio opened on this computer may use the converter: a file://
+// page (browsers send Origin "null") or a localhost address. Other websites
+// are refused before any upload is read. Requests without an Origin (a tool
+// on this machine) are allowed.
+const LOCAL_ORIGIN = /^(null|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+app.use((req, res, next) => {
+  const origin = req.get("origin");
+  if (origin && !LOCAL_ORIGIN.test(origin)) return sendError(res, 403);
+  next();
+});
+app.use(cors({ origin: LOCAL_ORIGIN, exposedHeaders: ["Retry-After"] }));
 
 const upload = multer({
   storage: multer.memoryStorage(),

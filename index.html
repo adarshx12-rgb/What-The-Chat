@@ -1049,7 +1049,7 @@
 
   // Load right away when returning from a sign-in (Google, email link) or
   // when this browser already has a session, so the nav shows "Account".
-  var authReturn = /[?&#](code|access_token|error_code)=/.test(location.search + location.hash);
+  var authReturn = /[?&#](code|access_token|id_token|error|error_code)=/.test(location.search + location.hash);
   var hasSession = false;
   try { hasSession = !!localStorage.getItem('sb-qmlhbpwbhcdefwbixcrh-auth-token'); } catch (e) {}
   if (authReturn) openAccount();

@@ -37,7 +37,7 @@ test('the location decides the currency, and checkout waits for it', async ({ pa
   await expect(page.locator('#packBtn')).toBeDisabled();
 
   await pickPlace(page, '#billingStateInput', 'Maharashtra');
-  await expect(page.locator('#upgradeBtn')).toBeEnabled();
+  await expect(page.locator('#upgradeBtn')).toBeEnabled({ timeout: 20000 }); // the first local function call starts slowly
   await expect(page.locator('#packBtn')).toBeEnabled();
   await expect.poll(async () => (await admin.from('profiles').select('billing_state').eq('user_id', userId).single()).data.billing_state).toBe('27');
 

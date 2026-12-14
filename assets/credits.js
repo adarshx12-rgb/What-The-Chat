@@ -11,6 +11,8 @@
   const AUTH_ONLY = !!window.WTC_AUTH_ONLY;
   const SIGNED_OUT = Object.freeze(Object.assign({}, OFFLINE, { offline: false, signedOut: true }));
   const LINK_FLAG = 'wtc-google-link';
+  const LINK_EXPECTED = 'wtc-link-expected'; // when this browser last asked for a sign-in link
+  const GOOGLE_FLOW = 'wtc-google-flow'; // state + nonce of a Google sign-in in progress
   const PENDING_VIDEO = 'wtc-pending-video-ms'; // charges that failed to reach the server
   const PRO_CACHE = 'wtc-pro-until'; // last confirmed Pro expiry, honoured while offline
   const listeners = new Set();
@@ -151,8 +153,88 @@
     let pendingLink = false;
     try { pendingLink = sessionStorage.getItem(LINK_FLAG) === '1'; sessionStorage.removeItem(LINK_FLAG); } catch (e) {}
     if (code === 'identity_already_exists' && pendingLink){
+      expectSessionLink();
       await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirectUrl() } });
     }
+  }
+
+  /* Email links (and the Supabase redirect) bring a ready-made session in the
+   * URL. A link someone else made could quietly sign a visitor in to the
+   * wrong account, so unless this browser asked for a sign-in in the last
+   * hour, confirm it first. Links opened on another device still work. */
+  function expectSessionLink(){
+    try { localStorage.setItem(LINK_EXPECTED, String(Date.now())); } catch (e) {}
+  }
+
+  function guardSessionLink(){
+    const token = new URLSearchParams(location.hash.replace(/^#/, '')).get('access_token');
+    if (!token) return;
+    let asked = 0;
+    try { asked = +localStorage.getItem(LINK_EXPECTED) || 0; localStorage.removeItem(LINK_EXPECTED); } catch (e) {}
+    if (Date.now() - asked < 3600e3) return;
+    let email = '';
+    try { email = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || ''; } catch (e) {}
+    if (!window.confirm('Sign in to Texting Studio' + (email ? ' as ' + email : '') + '? Choose Cancel if this isn’t your account.')){
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  }
+
+  function randomHex(){
+    return Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  async function sha256Hex(text){
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function canUseDirectGoogle(){
+    return !!cfg.googleClientId && (cfg.googleRedirects || []).includes(redirectUrl());
+  }
+
+  /* Google sign-in straight from our own page: Google returns a signed ID
+   * token in the URL fragment, which Supabase then checks. `state` proves the
+   * answer belongs to this tab's request; the nonce (only its hash goes to
+   * Google) stops a token from being reused elsewhere. */
+  async function startDirectGoogle(){
+    const flow = { state: randomHex(), nonce: randomHex() };
+    sessionStorage.setItem(GOOGLE_FLOW, JSON.stringify(flow));
+    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+      client_id: cfg.googleClientId,
+      redirect_uri: redirectUrl(),
+      response_type: 'id_token',
+      scope: 'openid email profile',
+      state: flow.state,
+      nonce: await sha256Hex(flow.nonce),
+    }));
+  }
+
+  /* Runs before the Supabase client exists, so the client never sees (or
+   * trips over) Google's answer. Returns null unless this tab asked for it. */
+  function takeGoogleReturn(){
+    const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+    if (!hash.get('state') || !(hash.get('id_token') || hash.get('error'))) return null;
+    let flow = null;
+    try { flow = JSON.parse(sessionStorage.getItem(GOOGLE_FLOW)); sessionStorage.removeItem(GOOGLE_FLOW); } catch (e) {}
+    history.replaceState(null, '', location.pathname + location.search);
+    if (!flow || flow.state !== hash.get('state') || !hash.get('id_token')) return null;
+    return { provider: 'google', token: hash.get('id_token'), nonce: flow.nonce };
+  }
+
+  async function finishDirectGoogle(credentials){
+    const user = await sessionUser();
+    if (user && user.is_anonymous){
+      // Keep the visitor's account and credits, unless this Google account
+      // already has its own (a returning user on a new device).
+      const { error } = await sb.auth.linkIdentity(credentials);
+      if (!error) return;
+      if (error.code !== 'identity_already_exists') console.warn('[credits] google link failed:', error.message);
+    }
+    const { error } = await sb.auth.signInWithIdToken(credentials);
+    if (!error) return;
+    console.warn('[credits] google sign-in failed, using the Supabase redirect:', error.message);
+    expectSessionLink();
+    await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirectUrl() } });
   }
 
   /* The account can change on the server while this browser still holds an
@@ -169,10 +251,13 @@
   async function boot(){
     if (!window.supabase || !cfg.supabaseUrl || !cfg.supabaseAnonKey) return setEntitlement(offlineEntitlement());
     try {
+      const googleReturn = takeGoogleReturn();
+      guardSessionLink();
       sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
         auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
       });
       await handleOAuthReturnError();
+      if (googleReturn) await finishDirectGoogle(googleReturn);
       if (AUTH_ONLY && !(await sessionUser())){
         watchAuth();
         return setEntitlement(SIGNED_OUT);
@@ -268,6 +353,8 @@
   async function signInWithGoogle(){
     await ready();
     requireSignInAvailable();
+    if (canUseDirectGoogle()) return startDirectGoogle();
+    expectSessionLink();
     const user = await sessionUser();
     const options = { redirectTo: redirectUrl() };
     if (user && user.is_anonymous){
@@ -285,6 +372,7 @@
   async function sendMagicLink(email){
     await ready();
     requireSignInAvailable();
+    expectSessionLink();
     const user = await sessionUser();
     if (user && user.is_anonymous){
       const { error } = await sb.auth.updateUser({ email }, { emailRedirectTo: redirectUrl() });
@@ -327,6 +415,8 @@
 
   const BILLING_ERRORS = {
     already_pro: 'You already have Pro.',
+    payment_processing: 'Your last payment is still being processed. Check again in a few minutes.',
+    try_again: 'Something changed while opening checkout. Try again.',
     plan_unavailable: 'Yearly billing isn’t available yet. Choose monthly.',
     rate_limited: 'Too many attempts. Wait a few minutes and try again.',
     location_required: 'Choose your country first.',

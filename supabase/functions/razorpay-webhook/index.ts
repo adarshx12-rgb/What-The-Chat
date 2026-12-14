@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2';
-import { packGrantForEvent, profileUpdateForEvent, verifySignature } from '../_shared/razorpay.ts';
+import { packGrantForEvent, profileUpdateForEvent, revokedPayment, verifySignature } from '../_shared/razorpay.ts';
 import { invoiceInputForEvent } from '../_shared/invoice.ts';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -33,14 +33,18 @@ Deno.serve(async (req) => {
 
   const change = profileUpdateForEvent(event, Date.now());
   if (change) {
-    const { error } = await admin.from('profiles')
-      .update({ ...change.update, updated_at: new Date().toISOString() })
-      .eq('user_id', change.userId);
+    const { data: applied, error } = await admin.rpc('apply_subscription_event', {
+      p_user: change.userId,
+      // deno-lint-ignore no-explicit-any
+      p_subscription: (event as any).payload.subscription.entity.id,
+      p_active: change.update.plan === 'pro',
+      p_until: change.update.pro_until,
+    });
     if (error) {
       console.error('profile update failed', error.message);
       return new Response(JSON.stringify({ error: 'update failed' }), { status: 500 }); // Razorpay retries
     }
-    console.log('webhook:', (event as { event?: string }).event, 'user', change.userId, 'plan', change.update.plan);
+    console.log('webhook:', (event as { event?: string }).event, 'user', change.userId, 'plan', change.update.plan, applied ? 'applied' : 'ignored (not the current subscription)');
   }
 
   // GST invoice for every payment (credit packs, first subscription charge and
@@ -51,12 +55,26 @@ Deno.serve(async (req) => {
       console.error('invoice: seller settings missing');
       return new Response(JSON.stringify({ error: 'invoice failed' }), { status: 500 });
     }
-    const { data: inv, error } = await admin.rpc('issue_invoice', { p: invoiceInputForEvent(event, sellerState) });
+    const input = invoiceInputForEvent(event, sellerState)!;
+    // The account's own email, not whatever was typed into Razorpay's window.
+    const { data: buyer } = await admin.auth.admin.getUserById(String(input.user_id));
+    if (buyer?.user?.email) input.buyer_email = buyer.user.email;
+    const { data: inv, error } = await admin.rpc('issue_invoice', { p: input });
     if (error) {
       console.error(error.message.includes('seller_settings_missing') ? 'invoice: seller settings missing' : 'invoice failed', error.message);
       return new Response(JSON.stringify({ error: 'invoice failed' }), { status: 500 });
     }
     console.log('webhook: invoice', inv?.invoice_no);
+  }
+
+  const revoked = revokedPayment(event);
+  if (revoked) {
+    const { data: outcome, error } = await admin.rpc('revoke_payment', { p_payment_id: revoked.paymentId, p_reason: revoked.reason });
+    if (error) {
+      console.error('revoke failed', error.message);
+      return new Response(JSON.stringify({ error: 'revoke failed' }), { status: 500 });
+    }
+    console.log('webhook:', revoked.reason, revoked.paymentId, outcome);
   }
   return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
 });

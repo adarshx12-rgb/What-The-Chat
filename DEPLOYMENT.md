@@ -118,6 +118,9 @@ Changing a setting never alters invoices already issued.
 - Webhook events: `subscription.activated`, `subscription.charged`,
   `subscription.resumed`, `subscription.cancelled`, `subscription.completed`,
   `subscription.halted`, and **`order.paid`** (credit packs).
+  Also `refund.processed` and `payment.dispute.lost`: a full refund or a lost dispute
+  takes the credits back or ends Pro. It does not cancel a subscription or issue the
+  credit note; do those by hand.
 - Optional secret `ALLOWED_ORIGINS` adds extra CORS origins for the billing function.
 
 Tests: `cd tests && npm install`, then `npm run unit`, `npx playwright test`

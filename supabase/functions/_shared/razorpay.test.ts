@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { cancellableStatus, CREDIT_PACK, packGrantForEvent, packOrderFor, planIdFor, profileUpdateForEvent, reusableSubscriptionId, verifySignature } from './razorpay.ts';
+import { cancellableStatus, earlierSubscriptionAction, CREDIT_PACK, packGrantForEvent, packOrderFor, planIdFor, profileUpdateForEvent, reusableSubscriptionId, revokedPayment, verifySignature } from './razorpay.ts';
 import { corsHeaders } from './cors.ts';
 
 const BODY = '{"event":"subscription.activated"}';
@@ -126,4 +126,24 @@ Deno.test('an unpaid INR subscription is reused only for the same buyer location
 Deno.test('only subscriptions that can still charge are cancelled before deletion', () => {
   for (const s of ['created', 'authenticated', 'active', 'pending', 'halted']) assertEquals(cancellableStatus(s), true, s);
   for (const s of ['cancelled', 'completed', 'expired', undefined, null]) assertEquals(cancellableStatus(s), false, String(s));
+});
+
+Deno.test('an earlier subscription never keeps charging next to a new one', () => {
+  const now = 1_800_000_000;
+  const act = (s: Record<string, unknown> | null) => earlierSubscriptionAction(s, now * 1000);
+  assertEquals(act(null), 'none');
+  for (const status of ['cancelled', 'completed', 'expired']) assertEquals(act({ status }), 'none');
+  for (const status of ['created', 'pending', 'halted', 'paused']) assertEquals(act({ status }), 'cancel');
+  assertEquals(act({ status: 'active', current_end: now + 10 }), 'sync');
+  assertEquals(act({ status: 'active', current_end: now - 10 }), 'cancel');
+  assertEquals(act({ status: 'authenticated', created_at: now - 60 }), 'wait');
+  assertEquals(act({ status: 'authenticated', created_at: now - 7200 }), 'cancel');
+});
+
+Deno.test('only full refunds and lost disputes take a purchase back', () => {
+  const ev = (event: string, amount_refunded: number) => ({ event, payload: { payment: { entity: { id: 'pay_1', amount: 9900, amount_refunded } } } });
+  assertEquals(revokedPayment(ev('refund.processed', 9900)), { paymentId: 'pay_1', reason: 'refund' });
+  assertEquals(revokedPayment(ev('refund.processed', 5000)), null);
+  assertEquals(revokedPayment(ev('payment.dispute.lost', 0)), { paymentId: 'pay_1', reason: 'dispute' });
+  assertEquals(revokedPayment(ev('payment.dispute.created', 0)), null);
 });

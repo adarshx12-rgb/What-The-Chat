@@ -197,3 +197,30 @@ test('billing: checkout needs a valid location first', async () => {
   const { data: p2 } = await admin.from('profiles').select('billing_country, billing_state').eq('user_id', created.user.id).single();
   assert.deepEqual(p2, { billing_country: 'US', billing_state: null });
 });
+
+test('webhook: an old subscription cannot end Pro, and a refunded pack takes its credits back', async () => {
+  const email = `safe-${Date.now()}@example.com`;
+  const { data: created, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
+  assert.ifError(error);
+  const userId = created.user.id, n = Date.now();
+  const me = async () => (await admin.from('profiles').select('plan, pro_until, credits').eq('user_id', userId).single()).data;
+  const send = async (event) => { const b = JSON.stringify(event); assert.equal((await post(b, sign(b))).status, 200); };
+  const sub = (event, id, end) => ({ event, payload: { subscription: { entity: { id, status: 'x', current_end: end, notes: { user_id: userId } } } } });
+  const end = Math.floor(n / 1000) + 30 * 86400;
+  await send(sub('subscription.activated', 'sub_new_' + n, end));
+  const paid = await me();
+  await send(sub('subscription.activated', 'sub_new_' + n, end - 20 * 86400));
+  await send(sub('subscription.halted', 'sub_old_' + n, null));
+  assert.deepEqual(await me(), paid);
+  await send(sub('subscription.cancelled', 'sub_new_' + n, null));
+  assert.equal((await me()).plan, 'free');
+
+  const payment = (refunded) => ({ payment: { entity: { id: 'pay_safe_' + n, amount: 9900, amount_refunded: refunded, currency: 'INR', international: false, email: 'typed@example.com' } } });
+  await send({ event: 'order.paid', payload: { ...payment(0), order: { entity: { id: 'order_safe_' + n, status: 'paid', currency: 'INR', amount_paid: 9900,
+    notes: { user_id: userId, kind: 'credit_pack', credits: '100', country: 'IN', state: '27' } } } } });
+  assert.equal((await me()).credits, paid.credits + 100);
+  const { data: inv } = await admin.from('invoices').select('buyer_email').eq('razorpay_payment_id', 'pay_safe_' + n).single();
+  assert.equal(inv.buyer_email, email); // the account's email, not the typed one
+  for (let i = 0; i < 2; i++) await send({ event: 'refund.processed', payload: payment(9900) });
+  assert.equal((await me()).credits, paid.credits);
+});
