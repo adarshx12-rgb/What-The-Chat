@@ -412,10 +412,10 @@
     background-image:var(--wm);background-repeat:repeat;}
   /* A dark and a light copy, so it shows on any colour. Quiet on WhatsApp's
      own wallpaper, full strength on a chosen colour or image (green screen). */
-  .takeWm{background-size:120px 76px;opacity:.55;}
+  .takeWm{background-size:120px 76px;opacity:.45;}
   /* Twice as dense too: keying out a green screen drops the words over the
      green, so they have to land on the messages. */
-  .takeWm.strong{opacity:1;background-image:var(--wm),var(--wm);background-position:0 0,60px 38px;}
+  .takeWm.strong{opacity:.85;background-image:var(--wm),var(--wm);background-position:0 0,60px 38px;}
   /* Same pattern over the live preview for anyone without Pro, so an OS
      screenshot isn't a free clean export. DOM only: never in an export. The
      inherited padding keeps it exactly over the canvas, docked or not. */
@@ -1510,12 +1510,20 @@
         <button type="button" id="exportSheetClose" aria-label="Close export panel">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="5" x2="19" y2="19"/><line x1="19" y1="5" x2="5" y2="19"/></svg>
         </button></div>
-      <h2 class="panelTitle">Project backup</h2>
-      <button type="button" id="exportProjectBtn" class="btnBlock">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        Export backup
+      <p class="helperText" id="previewWmNote">The watermark is only on this preview. It won’t appear in your screenshots or recordings.</p>
+      <h2 class="panelTitle">Screenshot</h2>
+      <button id="screenshotBtn" class="btnBlock">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        Save screenshot
       </button>
-      <p class="helperText">Saves this project, photos included, as one JSON file.</p>
+      <div class="timeStepRow">
+        <label for="screenshotFormat">Format</label>
+        <select id="screenshotFormat">
+          <option value="png">PNG (sharpest)</option>
+          <option value="jpg">JPG (smaller file)</option>
+        </select>
+      </div>
+      <p class="helperText">Saved at 1080&nbsp;&times;&nbsp;1920.</p>
 
       <h2 class="panelTitle">Playback</h2>
       <button id="resetBtn" class="btnBlock">
@@ -1604,20 +1612,12 @@
 
       <p id="recNote">Recorded from the preview, so your cursor never appears.</p>
 
-      <h2 class="panelTitle">Screenshot</h2>
-      <button id="screenshotBtn" class="btnBlock">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-        Save screenshot
+      <h2 class="panelTitle">Project backup</h2>
+      <button type="button" id="exportProjectBtn" class="btnBlock">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export backup
       </button>
-      <div class="timeStepRow">
-        <label for="screenshotFormat">Format</label>
-        <select id="screenshotFormat">
-          <option value="png">PNG (sharpest)</option>
-          <option value="jpg">JPG (smaller file)</option>
-        </select>
-      </div>
-      <p class="helperText" id="previewWmNote">The faint pattern is only on the preview. It isn’t added to your saved files.</p>
-      <p class="helperText">Saved at 1080&nbsp;&times;&nbsp;1920.</p>
+      <p class="helperText">Saves this project, photos included, as one JSON file.</p>
       <nav class="studioInfoLinks" aria-label="About and policies">
         <a href="../about.html">About us</a>
         <a href="../privacy-policy.html">Privacy policy</a>
@@ -5592,6 +5592,10 @@ function syncPreviewWatermark(ent){
   // check never leaves the preview bare.
   $('previewWm').hidden = pro;
   $('previewWmNote').hidden = pro;
+  // With no credits left, saved files do carry the export watermark.
+  $('previewWmNote').textContent = ent && !pro && ent.credits === 0
+    ? 'You’re out of credits, so screenshots and recordings will have a watermark.'
+    : 'The watermark is only on this preview. It won’t appear in your screenshots or recordings.';
 }
 
 // Run each frame: the pattern gets stronger on any background that isn't

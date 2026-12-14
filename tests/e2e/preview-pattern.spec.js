@@ -7,7 +7,7 @@ const { PNG } = require('pngjs');
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 
-async function studio(page, pro){
+async function studio(page, pro, credits = 15){
   await page.addInitScript(() => localStorage.setItem('wtc-tour-done', '1'));
   await page.route('**/assets/credits-config.js', (r) => r.fulfill({ contentType: 'application/javascript',
     body: 'window.WTC_CONFIG = { supabaseUrl: "https://mock.supabase.test", supabaseAnonKey: "anon" };' }));
@@ -18,7 +18,7 @@ async function studio(page, pro){
     const exp = Math.floor(Date.now() / 1000) + 3600;
     if (r.request().url().includes('/signup')) return reply({ access_token: `${b64({ alg: 'HS256' })}.${b64({ sub: 'u', exp, is_anonymous: true })}.c2ln`, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'r', user });
     if (r.request().url().includes('spend_credits')) return reply({ allowed: true, credits: 14, pro });
-    if (r.request().url().includes('/rpc/')) return reply({ credits: 15, pro, pro_until: pro ? '2099-01-01T00:00:00Z' : null });
+    if (r.request().url().includes('/rpc/')) return reply({ credits, pro, pro_until: pro ? '2099-01-01T00:00:00Z' : null });
     return reply(user);
   });
   await page.goto('/app/index.html');
@@ -138,4 +138,15 @@ test('the pattern is on before the account loads, and stays if the account is bl
   await page.goto('/app/index.html');
   await page.waitForTimeout(1500);
   await expect(page.locator('#previewWm')).toBeVisible();
+});
+
+test('the note promises clean files only while there are credits, and backup comes last', async ({ page }) => {
+  await studio(page, false);
+  await expect(page.locator('#previewWmNote')).toContainText('won’t appear in your screenshots or recordings');
+  expect(await page.locator('#exportPanel .panelTitle').allTextContents()).toEqual(['Screenshot', 'Playback', 'Export & recording', 'Project backup']);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: process.env.SHOT_DIR + '/panel.png' });
+});
+test('out of credits, the note says files will be watermarked', async ({ page }) => {
+  await studio(page, false, 0);
+  await expect(page.locator('#previewWmNote')).toContainText('will have a watermark');
 });

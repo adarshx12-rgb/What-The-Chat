@@ -491,3 +491,7 @@ Spec `docs/superpowers/specs/2026-12-09-gst-invoices-design.md`, plan `docs/supe
 - **When changing the credit pack price, add the old amount to `CREDIT_PACK.past`** in `_shared/razorpay.ts`.
 - Not built yet: an hourly job that finds missed payments without the customer asking, and alerts to the owner.
 - Tests: `_shared/check.test.ts`, `payment_check.test.sql`, `tests/integration/payment-check.test.js` (a stand-in Razorpay on port 18099, see `RAZORPAY_API_URL`), `tests/e2e/payment-check.spec.js` (no Docker).
+
+## Export panel order (December 14 2026)
+
+- Creator’s order: watermark note (`#previewWmNote`), Screenshot, Playback, Export & recording, Project backup last. The note changes when credits are 0, because exports really are watermarked then.
