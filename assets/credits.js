@@ -329,8 +329,8 @@
     already_pro: 'You already have Pro.',
     plan_unavailable: 'Yearly billing isn’t available yet. Choose monthly.',
     rate_limited: 'Too many attempts. Wait a few minutes and try again.',
-    state_required: 'Choose your state first.',
-    bad_state: 'Choose a valid state.',
+    location_required: 'Choose your country first.',
+    bad_location: 'Choose a valid country and state.',
   };
 
   async function invokeBilling(body){
@@ -349,9 +349,9 @@
    * after payment we poll until the balance goes up. */
   // ui.onOpen / ui.onClose let the page hide its own modal dialog while
   // Razorpay's window is up: a modal <dialog> would sit on top of it.
-  async function buyCreditPack(currency, ui = {}){
+  async function buyCreditPack(ui = {}){
     const before = (entitlement && entitlement.credits) | 0;
-    const data = await invokeBilling({ action: 'pack', currency });
+    const data = await invokeBilling({ action: 'pack' });
     await loadCheckout();
     return new Promise((resolve) => {
       const rzp = new window.Razorpay({
@@ -379,9 +379,9 @@
     });
   }
 
-  async function startCheckout(currency, interval, ui = {}){
+  async function startCheckout(interval, ui = {}){
     const yearly = interval === 'year';
-    const data = await invokeBilling({ action: 'create', currency, interval: yearly ? 'year' : 'month' });
+    const data = await invokeBilling({ action: 'create', interval: yearly ? 'year' : 'month' });
     await loadCheckout();
     return new Promise((resolve) => {
       const rzp = new window.Razorpay({
@@ -403,17 +403,18 @@
     });
   }
 
-  /* GST: the buyer's state (2-digit GST code) decides the tax split on INR
-   * payments. It's saved on the profile through the billing function. */
-  async function loadBillingState(){
+  /* The buyer's location (country, plus a GST state for India) decides the
+   * currency and goes on the invoice. Saved through the billing function. */
+  async function loadBillingLocation(){
     const id = await userId();
     if (!sb || !id) return null;
-    const { data } = await sb.from('profiles').select('billing_state').eq('user_id', id).maybeSingle();
-    return (data && data.billing_state) || null;
+    const { data } = await sb.from('profiles').select('billing_country, billing_state').eq('user_id', id).maybeSingle();
+    return data && data.billing_country ? { country: data.billing_country, state: data.billing_state || '' } : null;
   }
 
-  async function setBillingState(code){
-    await invokeBilling({ action: 'set_state', state: code });
+  async function setBillingLocation(loc){
+    try { await invokeBilling({ action: 'set_location', country: loc.country, state: loc.state || null }); }
+    catch (e) { throw new Error('Could not save your location. Choose it again.'); }
   }
 
   /* Invoices are issued by the Razorpay webhook; Row Level Security returns
@@ -459,7 +460,7 @@
     spendScreenshot, chargeVideo,
     canSignIn, userId, signInWithGoogle, sendMagicLink, signOut,
     startCheckout, buyCreditPack, cancelPlan, deleteAccount,
-    loadBillingState, setBillingState, listInvoices, invoiceForPayment,
+    loadBillingLocation, setBillingLocation, listInvoices, invoiceForPayment,
     client: () => sb,
   };
 })();

@@ -1,4 +1,4 @@
-const { test, expect, openStudio, setProfile, admin } = require('./fixtures');
+const { test, expect, openStudio, setProfile, admin, pickPlace } = require('./fixtures');
 
 async function signedInStudio(page){
   await openStudio(page);
@@ -23,9 +23,9 @@ test('upgrade opens Razorpay checkout with the created subscription', async ({ p
     body: 'window.Razorpay = function (o) { window.__rzp = o; this.open = function () {}; this.on = function () {}; };',
   }));
   const userId = await signedInStudio(page);
+  await admin.from('profiles').update({ billing_country: 'US' }).eq('user_id', userId);
   await page.click('#creditsChip');
   await expect(page.locator('#planCard')).toBeVisible();
-  await page.click('#currencyToggle [data-currency="USD"]');
   await expect(page.locator('#planPrice')).toContainText('$8');
   await page.click('#upgradeBtn');
   await expect.poll(() => page.evaluate(() => window.__rzp && window.__rzp.subscription_id)).toBe('sub_e2e');
@@ -92,24 +92,25 @@ test('a failed cancel keeps the plan and the button', async ({ page }) => {
 });
 
 test('a cancelled plan is still shown as cancelled after a reload', async ({ page }) => {
+  const sub = 'sub_' + Date.now();
   await signedInStudio(page);
-  await setProfile(page, { plan: 'pro', pro_until: new Date(Date.now() + 30 * 864e5).toISOString(), razorpay_subscription_id: 'sub_old', cancelled_subscription_id: 'sub_old' });
+  await setProfile(page, { plan: 'pro', pro_until: new Date(Date.now() + 30 * 864e5).toISOString(), razorpay_subscription_id: sub, cancelled_subscription_id: sub });
   await page.reload();
   await page.evaluate(() => WTCCredits.ready());
   await page.click('#creditsChip');
   await expect(page.locator('#planCancelled')).toBeVisible();
   await expect(page.locator('#cancelPlanBtn')).toBeHidden();
-  await setProfile(page, { razorpay_subscription_id: 'sub_new' });
+  await setProfile(page, { razorpay_subscription_id: sub + '_new' });
   await expect(page.locator('#planCancelled')).toBeHidden();
   await expect(page.locator('#cancelPlanBtn')).toBeVisible();
 });
 
-test('USD shows the Indian-card note, INR does not', async ({ page }) => {
+test('a foreign country shows the Indian-card note, India does not', async ({ page }) => {
   await signedInStudio(page);
   await page.click('#creditsChip');
-  await page.click('#currencyToggle [data-currency="USD"]');
-  await expect(page.locator('#usdCardNote')).toHaveText('Paying with an Indian card? Choose ₹ INR.');
-  await page.click('#currencyToggle [data-currency="INR"]');
+  await pickPlace(page, '#billingCountryInput', 'United States');
+  await expect(page.locator('#usdCardNote')).toHaveText('Paying with an Indian card? Choose India as your country.');
+  await pickPlace(page, '#billingCountryInput', 'India');
   await expect(page.locator('#usdCardNote')).toBeHidden();
 });
 
@@ -138,14 +139,13 @@ test('yearly billing shows the yearly price and asks for a yearly subscription',
     body: 'window.Razorpay = function (o) { window.__rzp = o; this.open = function () {}; this.on = function () {}; };',
   }));
   const userId = await signedInStudio(page);
-  await admin.from('profiles').update({ billing_state: '27' }).eq('user_id', userId); // INR checkout needs the GST state
+  await admin.from('profiles').update({ billing_country: 'IN', billing_state: '27' }).eq('user_id', userId);
   await page.click('#creditsChip');
-  await page.click('#currencyToggle [data-currency="INR"]');
   await page.click('#intervalToggle [data-interval="year"]');
-  await expect(page.locator('#planPrice')).toContainText('₹3,999 + GST');
+  await expect(page.locator('#planPrice')).toContainText('₹1,599');
   await expect(page.locator('#planPrice')).toContainText('/ year');
   await page.click('#upgradeBtn');
-  await expect.poll(() => body).toMatchObject({ action: 'create', currency: 'INR', interval: 'year' });
+  await expect.poll(() => body).toMatchObject({ action: 'create', interval: 'year' });
   await expect.poll(() => page.evaluate(() => window.__rzp && window.__rzp.description)).toBe('Pro, yearly');
 });
 
@@ -160,12 +160,12 @@ test('buying a credit pack opens Checkout with the order and waits for the credi
     body: 'window.Razorpay = function (o) { window.__rzp = o; this.open = function () {}; this.on = function () {}; };',
   }));
   const userId = await signedInStudio(page);
+  await admin.from('profiles').update({ billing_country: 'US' }).eq('user_id', userId);
   await page.click('#creditsChip');
-  await page.click('#currencyToggle [data-currency="USD"]');
   await expect(page.locator('#packCard')).toBeVisible();
   await expect(page.locator('#packTitle')).toHaveText('100 credits · $2.99');
   await page.click('#packBtn');
-  await expect.poll(() => body).toMatchObject({ action: 'pack', currency: 'USD' });
+  await expect.poll(() => body).toEqual({ action: 'pack' });
   await expect.poll(() => page.evaluate(() => window.__rzp && window.__rzp.order_id)).toBe('order_e2e');
 
   // Webhook lands (simulated), then Checkout reports success.

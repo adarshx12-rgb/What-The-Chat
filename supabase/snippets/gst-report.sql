@@ -28,7 +28,7 @@ with period as (
   select timestamptz '2026-12-01 00:00 Asia/Kolkata' as from_at,
          timestamptz '2027-01-01 00:00 Asia/Kolkata' as to_at
 )
-select invoice_no, issued_at at time zone 'Asia/Kolkata' as issued_ist, currency,
+select invoice_no, issued_at at time zone 'Asia/Kolkata' as issued_ist, buyer_country, currency,
        round(total_minor / 100.0, 2) as amount, round(inr_value_minor / 100.0, 2) as inr_value
 from public.invoices, period
 where treatment = 'export'

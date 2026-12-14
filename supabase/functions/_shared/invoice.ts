@@ -1,6 +1,6 @@
 // Turns a Razorpay webhook event into the input for public.issue_invoice().
 // Pure, unit-tested in invoice.test.ts.
-import { taxSplit } from './gst.ts';
+import { COUNTRY_CODES, taxSplit } from './gst.ts';
 
 const DESCRIPTIONS: Record<string, string> = {
   pro_month: 'Texting Studio Pro, monthly',
@@ -51,6 +51,8 @@ export function invoiceInputForEvent(event: any, sellerState: string): Record<st
   return {
     payment_id: pay.id, order_id: orderId, subscription_id: subscriptionId, user_id: notes.user_id,
     buyer_email: typeof pay.email === 'string' ? pay.email : null,
+    // Orders made before the country box carry only an Indian state.
+    buyer_country: typeof notes.country === 'string' && COUNTRY_CODES.has(notes.country) ? notes.country : notes.state ? 'IN' : null,
     item, description: DESCRIPTIONS[item], currency: tax.currency, international,
     treatment: tax.treatment, place_of_supply: tax.placeOfSupply,
     taxable_minor: tax.taxableMinor, cgst_minor: tax.cgstMinor, utgst_minor: tax.utgstMinor, igst_minor: tax.igstMinor,

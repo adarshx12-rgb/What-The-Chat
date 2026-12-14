@@ -12,9 +12,9 @@ test('nav has Pricing and Sign in; pricing switches currency', async ({ page }) 
   await page.click('nav a[href="#pricing"]');
   await expect(page.locator('#pricing-heading')).toBeInViewport();
   await page.click('.price-toggle [data-currency="INR"]');
-  await expect(page.locator('#pricing')).toContainText('₹499 + GST');
-  await expect(page.locator('#pricing')).toContainText('₹3,999 + GST');
-  await expect(page.locator('#pricing')).toContainText('₹149 + GST');
+  await expect(page.locator('#pricing')).toContainText('₹199 / month incl. GST');
+  await expect(page.locator('#pricing')).toContainText('₹1,599 a year');
+  await expect(page.locator('#pricing')).toContainText('₹99 once incl. GST');
   await page.click('.price-toggle [data-currency="USD"]');
   await expect(page.locator('#pricing')).not.toContainText('GST');
   await expect(page.locator('#pricing')).toContainText('$8');

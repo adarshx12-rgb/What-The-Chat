@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2';
 import { cancellableStatus, packOrderFor, planIdFor, reusableSubscriptionId } from '../_shared/razorpay.ts';
 import { corsHeaders } from '../_shared/cors.ts';
-import { isStateCode } from '../_shared/gst.ts';
+import { cleanLocation, currencyFor, type Location, locationNotes } from '../_shared/gst.ts';
 
 // Per-user limit on billing calls (each one can hit the Razorpay API).
 const RATE_LIMIT = 10;
@@ -15,10 +15,8 @@ const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE
   auth: { persistSession: false },
 });
 
-function subscriptionNotes(userId: string, interval: string, state: string | null) {
-  const notes: Record<string, string> = { user_id: userId, item: interval === 'year' ? 'pro_year' : 'pro_month' };
-  if (state) notes.state = state;
-  return notes;
+function subscriptionNotes(userId: string, interval: string, loc: Location) {
+  return { user_id: userId, item: interval === 'year' ? 'pro_year' : 'pro_month', ...locationNotes(loc) };
 }
 
 Deno.serve(async (req) => {
@@ -45,22 +43,22 @@ Deno.serve(async (req) => {
 
   const body = await req.json().catch(() => ({}));
   const { data: profile } = await admin.from('profiles').select('*').eq('user_id', user.id).single();
-  const billingState: string | null = isStateCode(profile?.billing_state) ? profile.billing_state : null;
+  const loc = cleanLocation(profile?.billing_country, profile?.billing_state);
 
-  // The buyer's state decides the GST split (CGST+UTGST vs IGST) on INR sales.
-  if (body.action === 'set_state') {
-    if (!isStateCode(body.state)) return json({ error: 'bad_state' }, 400);
-    const { error } = await admin.from('profiles').update({ billing_state: body.state }).eq('user_id', user.id);
-    if (error) { console.error('set_state failed', error.message); return json({ error: 'server_error' }, 500); }
+  // The saved location decides the currency (India = INR, else USD), the GST
+  // split on INR sales, and what the invoice says. The currency is never
+  // taken from the request.
+  if (body.action === 'set_location') {
+    const next = cleanLocation(body.country, body.state);
+    if (!next) return json({ error: 'bad_location' }, 400);
+    const { error } = await admin.from('profiles').update({ billing_country: next.country, billing_state: next.state }).eq('user_id', user.id);
+    if (error) { console.error('set_location failed', error.message); return json({ error: 'server_error' }, 500); }
     return json({ ok: true });
   }
-  if ((body.action === 'pack' || body.action === 'create') && body.currency === 'INR' && !billingState) {
-    return json({ error: 'state_required' }, 400);
-  }
-  const inrState = body.currency === 'INR' ? billingState : null;
 
   if (body.action === 'pack') {
-    const order = packOrderFor(body.currency, user.id, inrState);
+    if (!loc) return json({ error: 'location_required' }, 400);
+    const order = packOrderFor(loc, user.id);
     const res = await fetch('https://api.razorpay.com/v1/orders', {
       method: 'POST',
       headers: { authorization: razorpayAuth(), 'content-type': 'application/json' },
@@ -103,8 +101,9 @@ Deno.serve(async (req) => {
 
   if (body.action === 'create') {
     if (isPro) return json({ error: 'already_pro' }, 409);
+    if (!loc) return json({ error: 'location_required' }, 400);
     const interval = body.interval === 'year' ? 'year' : 'month';
-    const planId = planIdFor(body.currency, {
+    const planId = planIdFor(currencyFor(loc), {
       usd: Deno.env.get('RAZORPAY_PLAN_USD')!, inr: Deno.env.get('RAZORPAY_PLAN_INR')!,
       usdYear: Deno.env.get('RAZORPAY_PLAN_USD_YEARLY'), inrYear: Deno.env.get('RAZORPAY_PLAN_INR_YEARLY'),
     }, interval);
@@ -112,13 +111,13 @@ Deno.serve(async (req) => {
     const existing = profile?.razorpay_subscription_id;
     if (existing) {
       const prev = await fetch(`https://api.razorpay.com/v1/subscriptions/${existing}`, { headers: { authorization: razorpayAuth() } });
-      const reuse = reusableSubscriptionId(prev.ok ? await prev.json() : null, planId, inrState);
+      const reuse = reusableSubscriptionId(prev.ok ? await prev.json() : null, planId, loc);
       if (reuse) return json({ subscription_id: reuse, key_id: Deno.env.get('RAZORPAY_KEY_ID') });
     }
     const res = await fetch('https://api.razorpay.com/v1/subscriptions', {
       method: 'POST',
       headers: { authorization: razorpayAuth(), 'content-type': 'application/json' },
-      body: JSON.stringify({ plan_id: planId, total_count: interval === 'year' ? 10 : 120, customer_notify: 1, notes: subscriptionNotes(user.id, interval, inrState) }),
+      body: JSON.stringify({ plan_id: planId, total_count: interval === 'year' ? 10 : 120, customer_notify: 1, notes: subscriptionNotes(user.id, interval, loc) }),
     });
     const sub = await res.json();
     if (!res.ok) { console.error('razorpay create failed', sub); return json({ error: 'razorpay_error' }, 502); }

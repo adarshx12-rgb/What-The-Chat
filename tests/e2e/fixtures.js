@@ -28,7 +28,7 @@ const test = base.extend({
     await page.route('**/assets/credits-config.js', (route) => route.fulfill({
       contentType: 'application/javascript',
       body: 'window.WTC_CONFIG = ' + JSON.stringify({
-        supabaseUrl: sb.url, supabaseAnonKey: sb.anonKey, prices: { INR: { month: '₹499', year: '₹3,999', pack: '₹149', monthTotal: '₹589', yearTotal: '₹4,719', packTotal: '₹176' }, USD: { month: '$8', year: '$64', pack: '$2.99' } }, packCredits: 100,
+        supabaseUrl: sb.url, supabaseAnonKey: sb.anonKey, prices: { INR: { month: '₹199', year: '₹1,599', pack: '₹99' }, USD: { month: '$8', year: '$64', pack: '$2.99' } }, packCredits: 100,
       }) + ';',
     }));
     // The first-run tour (Nov 2026) would cover the studio in every test.
@@ -59,4 +59,10 @@ async function getProfile(page){
   return data;
 }
 
-module.exports = { test, expect, admin, sb, openStudio, setProfile, getProfile };
+/* Types a place into a type-to-search box and takes the top match. */
+async function pickPlace(page, input, name){
+  await page.fill(input, name);
+  await page.press(input, 'Enter');
+}
+
+module.exports = { test, expect, admin, sb, openStudio, setProfile, getProfile, pickPlace };

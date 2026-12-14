@@ -1,9 +1,10 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(27);
 
 select policies_are('public', 'invoices', array['read own invoices'], 'invoices has only the owner-read policy');
 select has_column('public', 'profiles', 'billing_state', 'profiles stores the buyer state');
+select has_column('public', 'profiles', 'billing_country', 'profiles stores the buyer country');
 
 -- Fake seller settings for this test only (real ones are typed in by hand).
 delete from private.app_settings where key in
@@ -55,6 +56,9 @@ select is((select total_minor from public.invoices where invoice_no = 'CN/2627/0
 select throws_ok($$ select public.issue_credit_note('TS/2627/000002', 'again') $$, 'P0001', null, 'only one credit note per invoice');
 
 -- Missing settings refuse to number an invoice.
+select is((public.issue_invoice(jsonb_build_object('payment_id', 'pay_country', 'item', 'credit_pack', 'description', 'x', 'currency', 'USD',
+  'treatment', 'export', 'place_of_supply', '96', 'taxable_minor', 299, 'total_minor', 299, 'buyer_country', 'GB'))).buyer_country, 'GB', 'the invoice keeps the buyer country');
+select is((public.issue_credit_note((select invoice_no from public.invoices where razorpay_payment_id = 'pay_country'), 'x')).buyer_country, 'GB', 'so does its credit note');
 delete from private.app_settings where key = 'seller_gstin';
 select throws_ok($$ select pg_temp.inv('pay_6', now()) $$, 'P0001', 'seller_settings_missing', 'no GSTIN, no invoice');
 insert into private.app_settings (key, value) values ('seller_gstin', '35AAAAA0000A1Z5');

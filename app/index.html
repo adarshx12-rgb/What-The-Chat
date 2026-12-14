@@ -618,6 +618,7 @@
   .countBadge{background:var(--studio-bg);color:var(--studio-sky);border:none;border-radius:0;
     font-family:var(--studio-mono);font-weight:500;letter-spacing:0;}
   details.appearanceDetails > summary.sectionHead{border-radius:0;}
+  details.appearanceDetails > summary.sectionHead{margin:0 calc(-1 * var(--space-4)) var(--space-4);padding:6px 10px;}
   details.appearanceDetails:not([open]){padding-bottom:0;}
   details.appearanceDetails:not([open]) > summary.sectionHead{margin-bottom:0;}
   details.appearanceDetails > summary.sectionHead::after{border-color:var(--studio-bg);}
@@ -861,6 +862,7 @@
   .billingStateRow{display:flex;flex-direction:column;gap:6px;}
   .billingStateRow label{font-size:12px;font-weight:600;}
   .billingStateRow .helperText{margin:0;}
+  #billingStateRow{margin-bottom:12px;}
   .invoicesBlock{display:flex;flex-direction:column;gap:6px;margin-top:12px;}
   .invoicesBlock h3{margin:0;font-size:14px;}
   .invoicesBlock .helperText{margin:0;}
@@ -938,6 +940,135 @@
   .tourCard .tourNext{height:34px;padding:0 16px;}
   .tourCard button:focus-visible{outline:2px solid var(--studio-page-ink);outline-offset:2px;}
   @media (prefers-reduced-motion:reduce){ .tourHole,.tourCard{transition:none;} }
+
+  /* ===== MOTION =====
+     One set of timings for the whole shell. DOM only, so recordings never
+     change. Uses translate/scale (not transform) so it can't fight elements
+     that already position themselves with transform. Never animate #phoneStage
+     itself: a transform there would trap the fixed docked preview. */
+  :root{--ease-out:cubic-bezier(.2,.8,.2,1);--t-fast:.14s;--t-mid:.22s;interpolate-size:allow-keywords;}
+  button,.uploadBtn{transition:background-color var(--t-fast) ease,border-color var(--t-fast) ease,color var(--t-fast) ease,
+    box-shadow var(--t-fast) ease,opacity var(--t-fast) ease,translate var(--t-fast) var(--ease-out),scale var(--t-fast) var(--ease-out);}
+  button svg{transition:scale var(--t-fast) var(--ease-out),rotate var(--t-mid) var(--ease-out);}
+  .brandMark,.creditsDot{transition:rotate var(--t-mid) var(--ease-out),scale var(--t-mid) var(--ease-out);}
+  button:active:not(:disabled),.uploadBtn:active{scale:.96;}
+  button.btnPrimary:active:not(:disabled){scale:none;transform:none;translate:2px 2px;box-shadow:1px 1px 0 var(--studio-shadow);}
+  input,select,textarea,label.swatch,.msgCard{transition:border-color var(--t-fast) ease,background-color var(--t-fast) ease,box-shadow var(--t-mid) ease;}
+  @media (hover:hover){
+    button.btnPrimary:hover:not(:disabled):not(:active){translate:-1px -1px;box-shadow:4px 4px 0 var(--studio-shadow);}
+    button.small:hover:not(:disabled) svg,#stageTools button:hover svg{scale:1.14;}
+    #addMessageBtn:hover svg,#accountCloseBtn:hover svg{rotate:90deg;}
+    .headerBrand:hover .brandMark{rotate:-6deg;scale:1.06;}
+    .creditsChip:hover .creditsDot{scale:1.35;}
+  }
+
+  /* Small windows: rise in on open, drop away on close. */
+  dialog{opacity:0;translate:0 14px;scale:.97;
+    transition:opacity .18s ease,translate .18s ease,scale .18s ease,overlay .18s allow-discrete,display .18s allow-discrete;}
+  dialog::backdrop{opacity:0;transition:opacity .18s ease,overlay .18s allow-discrete,display .18s allow-discrete;}
+  dialog:not([open]){pointer-events:none;}
+  dialog[open]{opacity:1;translate:0 0;scale:1;transition-duration:.26s;transition-timing-function:var(--ease-out);}
+  dialog[open]::backdrop{opacity:1;transition-duration:.26s;}
+  @starting-style{
+    dialog[open]{opacity:0;translate:0 22px;scale:.96;}
+    dialog[open]::backdrop{opacity:0;}
+  }
+
+  /* Popovers (bubble colours, wallpaper brightness) also animate out. */
+  .bubblePopover{animation:none;transform-origin:top;
+    transition:opacity .18s ease,translate .18s var(--ease-out),scale .18s var(--ease-out),display .18s allow-discrete;}
+  .bubblePopover[hidden]{opacity:0;translate:0 -6px;scale:.98;pointer-events:none;transition-duration:.13s;}
+  @starting-style{.bubblePopover:not([hidden]){opacity:0;translate:0 -8px;scale:.98;}}
+
+  /* Parts of a panel that appear after a choice. */
+  .accountBlock,.billingStateRow,.planCard,.planCancelled,#proSection,#planTotal,#packTotal,#usdCardNote{
+    transition:opacity .24s ease,translate .24s var(--ease-out);}
+  @starting-style{
+    .accountBlock,.billingStateRow,.planCard,.planCancelled,#proSection,#planTotal,#packTotal,#usdCardNote{opacity:0;translate:0 -8px;}
+  }
+  @media (max-width:1199.98px){
+    #panelContent,#panelMessages,#panelAppearance{transition:opacity .2s ease;}
+    @starting-style{#panelContent,#panelMessages,#panelAppearance{opacity:0;}}
+  }
+
+  /* Appearance opens and closes by height. Overflow is released once it's
+     open so its popovers aren't cut off. */
+  details.appearanceDetails::details-content{block-size:0;overflow:clip;opacity:0;
+    transition:block-size .24s var(--ease-out),opacity .2s ease,content-visibility .24s allow-discrete;}
+  details.appearanceDetails[open]::details-content{block-size:auto;overflow:visible;opacity:1;
+    transition:block-size .24s var(--ease-out),opacity .2s ease,content-visibility .24s allow-discrete,overflow 0s .24s allow-discrete;}
+
+  /* Dropdown menus. Browsers without base-select keep their own menu. */
+  @supports (appearance:base-select){
+    select,select::picker(select){appearance:base-select;}
+    select{display:flex;align-items:center;min-width:0;overflow:hidden;white-space:nowrap;position:relative;background-image:none;padding-right:32px;}
+    /* The arrow sits on its own patch of the field colour, so long text
+       (Reply to) slides under it instead of pushing it out. */
+    select::picker-icon{content:"";position:absolute;right:0;top:50%;width:32px;height:32px;margin-top:-16px;
+      background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center no-repeat var(--studio-input);transition:rotate .2s var(--ease-out);}
+    :root[data-studio-theme="dark"] select{background-image:none;}
+    :root[data-studio-theme="dark"] select::picker-icon{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2333445e' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");}
+    select:open{border-color:var(--studio-accent);}
+    select:open::picker-icon{rotate:180deg;}
+    select::picker(select){margin-block:6px;padding:4px;max-height:min(320px,60vh);border:1.5px solid var(--studio-border-strong);border-radius:3px;
+      background:var(--studio-surface-raised);color:var(--studio-text);box-shadow:4px 4px 0 var(--studio-shadow);
+      opacity:0;translate:0 -8px;
+      transition:opacity .14s ease,translate .14s ease,overlay .14s allow-discrete,display .14s allow-discrete;}
+    select:open::picker(select){opacity:1;translate:0 0;transition-duration:.2s;transition-timing-function:var(--ease-out);}
+    @starting-style{select:open::picker(select){opacity:0;translate:0 -8px;}}
+    select option{padding:8px 10px;min-height:34px;border-radius:2px;background:transparent;cursor:pointer;transition:background-color .1s ease;
+      max-width:min(420px,86vw);overflow:hidden;text-overflow:ellipsis;}
+    select option:hover,select option:focus-visible{background:var(--studio-surface-hover);outline:none;}
+    select option:checked{font-weight:600;}
+    select option::checkmark{color:var(--studio-accent);}
+  }
+
+  /* Type-to-search box (country, state): see makeCombo(). */
+  .combo{position:relative;}
+  .combo input{padding-right:34px;text-overflow:ellipsis;}
+  .combo::after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;margin-top:-6px;pointer-events:none;
+    border:solid var(--studio-text-secondary);border-width:0 1.8px 1.8px 0;rotate:45deg;transition:rotate .2s var(--ease-out),margin .2s var(--ease-out);}
+  .combo.open{z-index:40;}
+  .combo.open::after{rotate:225deg;margin-top:-2px;}
+  .comboList{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:40;margin:0;padding:4px;list-style:none;max-height:232px;overflow-y:auto;
+    overscroll-behavior:contain;background:var(--studio-surface-raised);border:1.5px solid var(--studio-border-strong);box-shadow:4px 4px 0 var(--studio-shadow);
+    transition:opacity .18s ease,translate .18s var(--ease-out),display .18s allow-discrete;}
+  .comboList[hidden]{opacity:0;translate:0 -6px;pointer-events:none;transition-duration:.13s;}
+  @starting-style{.comboList:not([hidden]){opacity:0;translate:0 -8px;}}
+  .comboList li{padding:8px 10px;font-size:13px;line-height:1.35;border-radius:2px;cursor:pointer;}
+  .comboList li[aria-selected="true"]{font-weight:600;}
+  .comboList li.active{background:var(--studio-accent);color:var(--studio-accent-text);}
+  .comboList li.none{color:var(--studio-text-secondary);cursor:default;}
+  @media (pointer:coarse){.combo input{font-size:16px;}.comboList li{padding:11px 10px;font-size:15px;}}
+
+  /* Credit number as split-flap tiles: see setCreditsText(). */
+  .flap{position:relative;display:inline-block;width:1.45em;height:1.7em;line-height:1.7em;margin-right:2px;text-align:center;
+    background:#06101f;color:#ebf2f9;border-radius:2px;font-weight:600;transition:color .3s ease;}
+  .flap::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;margin-top:-.5px;background:rgb(203 224 248 / 28%);z-index:2;}
+  .flapText{margin-left:-.1em;}
+  @media (max-width:479.98px){.creditsChip .flapText{display:none;}} /* keeps the Projects button on screen; the label still says credits */
+  .flapping.up .flap{color:#3ddc7a;}
+  .flapping.down .flap{color:#ffb4a8;}
+  .flapRun{position:absolute;inset:0;font-weight:inherit;}
+  .flapRun i{position:absolute;left:0;right:0;height:50%;overflow:hidden;background:#06101f;font-style:normal;border-radius:2px 2px 0 0;backface-visibility:hidden;}
+  .flapRun i::before{content:attr(data-c);position:absolute;left:0;right:0;top:0;height:200%;}
+  .flapRun .lo{top:50%;border-radius:0 0 2px 2px;}
+  .flapRun .lo::before{top:-100%;}
+  .flapRun .fall{transform-origin:50% 100%;}
+  .flapRun .land{transform-origin:50% 0;}
+
+  /* Waiting for Razorpay */
+  button[aria-busy="true"]::before{content:"";width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite;}
+  @keyframes spin{to{rotate:360deg;}}
+  .tourCard{animation:popIn .24s var(--ease-out);}
+
+  @media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto;}}
+  ::view-transition-old(root),::view-transition-new(root){animation-duration:.18s;}
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after,::backdrop{transition-duration:.01ms !important;transition-delay:0s !important;animation-duration:.01ms !important;animation-iteration-count:1 !important;}
+    select::picker(select){transition-duration:.01ms !important;}
+    details::details-content{transition-duration:.01ms !important;transition-delay:0s !important;}
+  }
 </style>
 </head>
 <body>
@@ -1038,34 +1169,44 @@
       <p class="accountEmail" id="accountEmail"></p>
       <div id="planSlot">
         <div class="billingStateRow" id="billingStateRow" hidden>
-          <label for="billingStateSelect">Your state</label>
-          <select id="billingStateSelect" autocomplete="address-level1">
-            <option value="">Choose your state</option>
+          <label for="billingCountryInput">Your country</label>
+          <div class="combo">
+            <input type="text" id="billingCountryInput" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="billingCountryInputList" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type or choose your country">
+            <ul class="comboList" id="billingCountryInputList" role="listbox" aria-label="Countries" hidden></ul>
+          </div>
+          <select id="billingCountrySelect" hidden>
+            <option value=""></option>
           </select>
-          <p class="helperText">Prices in rupees include 18% GST. Your state goes on your GST invoice.</p>
+          <div class="billingStateRow" id="billingStateWrap" hidden>
+            <label for="billingStateInput">Your state</label>
+            <div class="combo">
+            <input type="text" id="billingStateInput" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="billingStateInputList" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Type or choose your state">
+            <ul class="comboList" id="billingStateInputList" role="listbox" aria-label="States" hidden></ul>
+          </div>
+          <select id="billingStateSelect" hidden>
+            <option value=""></option>
+          </select>
+          </div>
+          <p class="helperText">Shown on your invoice. India pays in ₹, other countries in $.</p>
         </div>
         <div class="planCard" id="planCard">
           <h3>Pro</h3>
           <p class="helperText">Unlimited, full-length videos and screenshots. No watermark.</p>
           <div class="planToggles">
-            <div class="seg" role="group" aria-label="Currency" id="currencyToggle">
-              <button type="button" class="segbtn" data-currency="INR">₹ INR</button>
-              <button type="button" class="segbtn" data-currency="USD">$ USD</button>
-            </div>
             <div class="seg" role="group" aria-label="Billing period" id="intervalToggle">
               <button type="button" class="segbtn" data-interval="month">Monthly</button>
               <button type="button" class="segbtn" data-interval="year">Yearly</button>
             </div>
           </div>
           <p class="planPrice" id="planPrice"></p>
-          <p class="helperText planTotal" id="planTotal" hidden></p>
-          <p class="helperText" id="usdCardNote" hidden>Paying with an Indian card? Choose ₹ INR.</p>
+          <p class="helperText planTotal" id="planTotal" hidden>Includes 18% GST</p>
+          <p class="helperText" id="usdCardNote" hidden>Paying with an Indian card? Choose India as your country.</p>
           <button type="button" class="btnPrimary btnBlock" id="upgradeBtn">Upgrade to Pro</button>
         </div>
         <div class="planCard" id="packCard">
           <h3 id="packTitle">100 credits</h3>
           <p class="helperText">One-time top-up for a few more screenshots or short clips. Never expires.</p>
-          <p class="helperText planTotal" id="packTotal" hidden></p>
+          <p class="helperText planTotal" id="packTotal" hidden>Includes 18% GST</p>
           <button type="button" class="btnBlock" id="packBtn">Buy credits</button>
         </div>
         <div id="proSection" hidden>
@@ -5060,13 +5201,20 @@ function showToast(message, actionLabel, onAction, duration){
     btn.textContent = actionLabel;
     btn.addEventListener('click', () => {
       clearTimeout(timer);
-      toast.remove();
+      dismissToast(toast);
       onAction();
     });
     toast.appendChild(btn);
   }
   region.appendChild(toast);
-  timer = setTimeout(() => toast.remove(), duration);
+  timer = setTimeout(() => dismissToast(toast), duration);
+}
+function dismissToast(toast){
+  if (prefersReducedMotion || !toast.animate){ toast.remove(); return; }
+  toast.style.pointerEvents = 'none';
+  const gone = () => toast.remove();
+  toast.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(6px)' }], { duration: 150, easing: 'ease-in', fill: 'forwards' })
+    .finished.then(gone, gone);
 }
 
 /* ---------------------------------------------------------------------
@@ -5481,12 +5629,168 @@ function openAccountDialog(){
   loadBillingExtras();
 }
 
-/* GST: the buyer's state (INR only) and their invoices, both loaded when the
- * account dialog opens or the signed-in account changes. */
-let billingStateCode = null;
+/* The buyer's location and their invoices, both loaded when the account
+ * dialog opens or the signed-in account changes. The location picks the
+ * currency (India = INR, else USD). Checkout stays off until it's saved,
+ * because the server prices from the saved one. Never ask the device for its
+ * position (people refuse): only an Indian time zone preselects India. */
+let billingLoc = { country: '', state: '' };
+let billingLocSaved = false;
+let billingLocTurn = 0;
 let billingExtrasFor = null;
 
-function fillStateOptions(){
+function defaultBillingLoc(){
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  return { country: tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta' ? 'IN' : '', state: '' };
+}
+
+/* Turns a <select> into a box you can type in. The select stays (hidden) as
+ * the value: picking sets it and fires its change event. `aliases` maps a
+ * value to other words people type for it, comma separated. */
+const combos = {};
+function makeCombo(selectId, inputId, aliases){
+  const select = $(selectId);
+  const input = $(inputId);
+  const wrap = input.parentElement;
+  const list = wrap.querySelector('.comboList');
+  const fold = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  let shown = [];
+  let active = -1;
+
+  const options = () => Array.from(select.options).filter((o) => o.value);
+  const chosenText = () => (select.value ? select.selectedOptions[0].text : '');
+  const aliasesOf = (o) => (aliases[o.value] || '').split(',').filter(Boolean);
+  const isExact = (o, q) => fold(o.text) === q || aliasesOf(o).includes(q);
+
+  function matches(query){
+    const q = fold(query);
+    if (!q) return options();
+    const rank = (o) => {
+      const name = fold(o.text);
+      if (isExact(o, q)) return 0;
+      if (name.startsWith(q)) return 1;
+      if ((' ' + name).includes(' ' + q) || aliasesOf(o).some((a) => a.startsWith(q))) return 2;
+      return name.includes(q) ? 3 : 9;
+    };
+    const ranked = options().map((o) => [rank(o), o]).filter((r) => r[0] < 9).sort((a, b) => a[0] - b[0]);
+    // "uni" means United, not Tunisia: mid-word hits only when nothing else fits.
+    return ranked.filter((r) => r[0] < 3 || ranked[0][0] === 3).map((r) => r[1]);
+  }
+  function setActive(i){
+    active = i;
+    Array.from(list.children).forEach((li, n) => li.classList.toggle('active', !!shown.length && n === i));
+    const li = shown.length ? list.children[i] : null;
+    if (!li){ input.removeAttribute('aria-activedescendant'); return; }
+    input.setAttribute('aria-activedescendant', li.id);
+    // Scrolls the list only, never the page around it.
+    if (li.offsetTop < list.scrollTop) list.scrollTop = li.offsetTop - 4;
+    else if (li.offsetTop + li.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = li.offsetTop + li.offsetHeight - list.clientHeight + 4;
+  }
+  function open(query){
+    shown = matches(query);
+    list.replaceChildren(...shown.map((o, i) => {
+      const li = document.createElement('li');
+      li.id = list.id + '-' + i;
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', String(o.value === select.value));
+      li.textContent = o.text;
+      return li;
+    }));
+    if (!shown.length){
+      const li = document.createElement('li');
+      li.className = 'none';
+      li.textContent = 'No match. Check the spelling.';
+      list.append(li);
+    }
+    list.hidden = false;
+    wrap.classList.add('open');
+    input.setAttribute('aria-expanded', 'true');
+    setActive(query ? 0 : Math.max(0, shown.findIndex((o) => o.value === select.value)));
+  }
+  function close(){
+    list.hidden = true;
+    wrap.classList.remove('open');
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+  }
+  function pick(option){
+    close();
+    const changed = option.value !== select.value;
+    select.value = option.value;
+    input.value = option.text;
+    if (changed) select.dispatchEvent(new Event('change'));
+  }
+
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('click', () => { if (list.hidden) open(''); });
+  input.addEventListener('input', () => open(input.value));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+      e.preventDefault();
+      if (list.hidden){ open(''); return; }
+      if (shown.length) setActive((active + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length);
+    } else if (e.key === 'Enter' && !list.hidden){
+      e.preventDefault();
+      if (shown[active]) pick(shown[active]);
+    } else if (e.key === 'Escape' && !list.hidden){
+      e.preventDefault(); // close the list, not the dialog
+      e.stopPropagation();
+      close();
+      input.value = chosenText();
+    }
+  });
+  // Leaving the box keeps a fully typed name; anything else goes back to the
+  // last choice, so a half-typed word never looks like it was accepted.
+  input.addEventListener('blur', () => {
+    const typed = fold(input.value);
+    const hit = typed && options().find((o) => isExact(o, typed));
+    if (hit){ pick(hit); return; }
+    close();
+    input.value = chosenText();
+  });
+  const optionAt = (e) => Array.from(list.children).indexOf(e.target.closest('li'));
+  list.addEventListener('pointerdown', (e) => e.preventDefault()); // keep focus in the box
+  list.addEventListener('mousedown', (e) => e.preventDefault());
+  list.addEventListener('click', (e) => { const o = shown[optionAt(e)]; if (o) pick(o); });
+  list.addEventListener('pointermove', (e) => { const i = optionAt(e); if (shown[i] && i !== active) setActive(i); });
+  combos[selectId] = () => { if (list.hidden) input.value = chosenText(); };
+}
+
+/* What people type for a place besides its listed name. */
+const COUNTRY_ALIASES = {
+  US: 'usa,us,united states of america,america', GB: 'uk,great britain,britain,england,scotland,wales',
+  AE: 'uae,emirates,dubai,abu dhabi', IN: 'bharat,hindustan', KR: 'korea,south korea,republic of korea', NL: 'holland',
+  CZ: 'czech republic', TR: 'turkey,turkiye', CI: 'ivory coast', MM: 'burma,myanmar', SA: 'ksa', CD: 'drc,dr congo',
+  SZ: 'swaziland', MK: 'macedonia', TL: 'east timor', VA: 'vatican', RU: 'russian federation', CV: 'cabo verde',
+};
+const STATE_ALIASES = {
+  '01': 'kashmir', '05': 'uttaranchal', '07': 'new delhi', '09': 'up', '19': 'wb', '21': 'orissa', '23': 'mp',
+  '33': 'tn', '34': 'pondicherry', '35': 'andaman', '37': 'ap',
+};
+
+function billingCurrency(){ return billingLoc.country === 'IN' ? 'INR' : 'USD'; }
+
+async function saveBillingLoc(){
+  const turn = ++billingLocTurn;
+  billingLocSaved = false;
+  $('billingStatus').textContent = '';
+  renderPlan(WTCCredits.get());
+  if (!billingLoc.country || (billingLoc.country === 'IN' && !billingLoc.state)) return;
+  try {
+    await WTCCredits.setBillingLocation(billingLoc);
+    if (turn === billingLocTurn) billingLocSaved = true; // a newer choice saves itself
+  } catch (err) {
+    if (turn === billingLocTurn) $('billingStatus').textContent = err.message;
+  }
+  syncBillingButtons();
+}
+
+function fillLocationOptions(){
+  const country = $('billingCountrySelect');
+  if (country.options.length === 1){
+    (window.WTC_COUNTRIES || 'IN').split(' ').map((c) => [WTC_COUNTRY_NAME(c), c])
+      .sort((a, b) => a[0].localeCompare(b[0], 'en')).forEach(([name, code]) => country.add(new Option(name, code)));
+  }
   const sel = $('billingStateSelect');
   if (sel.options.length > 1) return;
   const states = window.WTC_GST_STATES || {};
@@ -5539,16 +5843,21 @@ async function loadBillingExtras(){
   const ent = WTCCredits.get();
   if (!ent || ent.offline || ent.isAnonymous) return;
   billingExtrasFor = ent.email || true;
-  fillStateOptions();
-  try { billingStateCode = await WTCCredits.loadBillingState(); } catch (e) {}
+  fillLocationOptions();
+  const turn = ++billingLocTurn;
+  let saved = null;
+  try { saved = await WTCCredits.loadBillingLocation(); } catch (e) {}
+  if (turn === billingLocTurn){ // unless the buyer chose one meanwhile
+    billingLoc = saved || defaultBillingLoc();
+    billingLocSaved = !!saved;
+  }
   renderPlan(WTCCredits.get());
   loadInvoices();
 }
 
 function syncBillingButtons(){
-  const needState = billingCurrency === 'INR' && !billingStateCode;
-  $('upgradeBtn').disabled = needState;
-  $('packBtn').disabled = needState;
+  $('upgradeBtn').disabled = !billingLocSaved;
+  $('packBtn').disabled = !billingLocSaved;
 }
 
 /* After Razorpay reports a payment, the webhook issues the invoice a moment
@@ -5572,18 +5881,14 @@ async function showPaidStatus(paymentId, message){
   }
 }
 
-function defaultCurrency(){
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-  return (tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') ? 'INR' : 'USD';
-}
-let billingCurrency = defaultCurrency();
 let billingInterval = 'month';
 
 function billingPrices(){
   const cfg = window.WTC_CONFIG || {};
-  const fallback = { INR: { month: '₹499', year: '₹3,999', pack: '₹149', monthTotal: '₹589', yearTotal: '₹4,719', packTotal: '₹176' }, USD: { month: '$8', year: '$64', pack: '$2.99' } };
-  const p = (cfg.prices && cfg.prices[billingCurrency]) || fallback[billingCurrency];
-  return typeof p === 'string' ? Object.assign({}, fallback[billingCurrency], { month: p }) : p;
+  const fallback = { INR: { month: '₹199', year: '₹1,599', pack: '₹99' }, USD: { month: '$8', year: '$64', pack: '$2.99' } };
+  const cur = billingCurrency();
+  const p = (cfg.prices && cfg.prices[cur]) || fallback[cur];
+  return typeof p === 'string' ? Object.assign({}, fallback[cur], { month: p }) : p;
 }
 
 function syncSeg(groupId, attr, value){
@@ -5598,25 +5903,23 @@ function renderPlan(ent){
   const prices = billingPrices();
   const packCredits = (window.WTC_CONFIG && window.WTC_CONFIG.packCredits) || 100;
   const signedIn = !!ent && !ent.offline && !ent.isAnonymous;
-  const inr = billingCurrency === 'INR';
-  const gst = inr ? ' + GST' : '';
-  $('billingStateRow').hidden = !signedIn || ent.pro || !inr;
-  $('billingStateSelect').value = billingStateCode || '';
+  const inr = billingCurrency() === 'INR';
+  $('billingStateRow').hidden = !signedIn || ent.pro;
+  $('billingCountrySelect').value = billingLoc.country;
+  $('billingStateWrap').hidden = !inr;
+  $('billingStateSelect').value = billingLoc.state;
+  Object.values(combos).forEach((sync) => sync());
   $('planCard').hidden = !signedIn || ent.pro;
   $('packCard').hidden = !signedIn || ent.pro;
   $('proSection').hidden = !signedIn || !ent.pro || ent.admin;
-  syncSeg('currencyToggle', 'currency', billingCurrency);
   syncSeg('intervalToggle', 'interval', billingInterval);
   const per = document.createElement('small');
-  per.textContent = billingInterval === 'year' ? ' / year · 2 months free' : ' / month';
-  $('planPrice').replaceChildren(document.createTextNode((billingInterval === 'year' ? prices.year : prices.month) + gst), per);
-  const planTotal = billingInterval === 'year' ? prices.yearTotal : prices.monthTotal;
-  $('usdCardNote').hidden = inr;
-  $('planTotal').hidden = !inr || !planTotal;
-  $('planTotal').textContent = planTotal ? planTotal + ' incl. GST' : '';
-  $('packTotal').hidden = !inr || !prices.packTotal;
-  $('packTotal').textContent = prices.packTotal ? prices.packTotal + ' incl. GST' : '';
-  $('packTitle').textContent = packCredits + ' credits · ' + prices.pack + gst;
+  per.textContent = billingInterval === 'year' ? ' / year · save 33%' : ' / month';
+  $('planPrice').replaceChildren(document.createTextNode((billingInterval === 'year' ? prices.year : prices.month)), per);
+  $('usdCardNote').hidden = !billingLoc.country || inr;
+  $('planTotal').hidden = !inr;
+  $('packTotal').hidden = !inr;
+  $('packTitle').textContent = packCredits + ' credits · ' + prices.pack;
   syncBillingButtons();
   $('packBtn').textContent = 'Buy ' + packCredits + ' credits';
   if (ent && ent.pro) $('proUntilText').textContent = ent.proUntil
@@ -5630,21 +5933,98 @@ function renderPlan(ent){
     + (ent.proUntil ? new Date(ent.proUntil).toLocaleDateString() : 'the end of this billing period') + '.';
 }
 
+/* Writes the credit balance as split-flap tiles and flips them when it
+ * changes: down through the digits when credits are spent, up (with a full
+ * extra turn) when they're added. The tiles hold the new number at once; the
+ * flipping halves are a cover on top, so text and screen readers are never
+ * behind. Labels without a number ("Pro", "Offline") are plain text. */
+function setCreditsText(el, label){
+  if (el.dataset.label === label) return;
+  const had = /^\d+/.exec(el.dataset.label || '');
+  el.dataset.label = label;
+  el.classList.remove('flapping', 'up', 'down');
+  const num = /^(\d+)(.*)$/.exec(label);
+  if (!num){ el.removeAttribute('role'); el.removeAttribute('aria-label'); el.textContent = label; return; }
+  el.setAttribute('role', 'img');
+  el.setAttribute('aria-label', label);
+  const tiles = Array.from(num[1], (c) => {
+    const t = document.createElement('span');
+    t.className = 'flap';
+    t.textContent = c;
+    return t;
+  });
+  const word = document.createElement('span');
+  word.className = 'flapText';
+  word.textContent = num[2];
+  el.replaceChildren(...tiles, word);
+  if (!had || prefersReducedMotion || !el.animate) return;
+
+  const up = Number(num[1]) > Number(had[0]);
+  const old = had[0].padStart(tiles.length, ' ').slice(-tiles.length);
+  const runs = tiles.map((tile, i) => {
+    const from = old[i];
+    const to = num[1][i];
+    if (from === ' ') return flipTile(tile, [' ', '0', to === '0' ? '' : to].filter(Boolean), i);
+    let steps = up ? (to - from + 10) % 10 : (from - to + 10) % 10;
+    if (up) steps += 10; // a recharge spins every tile
+    const path = Array.from({ length: steps + 1 }, (_, n) => String((Number(from) + (up ? n : -n) + 100) % 10));
+    return flipTile(tile, path, i);
+  });
+  el.classList.add('flapping', up ? 'up' : 'down');
+  // Not when a newer number has replaced these tiles meanwhile.
+  Promise.all(runs).then(() => { if (el.contains(tiles[0])) el.classList.remove('flapping', 'up', 'down'); });
+}
+
+/* One tile turning through `path`. Each flip: the old top half falls, then
+ * the new bottom half lands. The last flips slow down like a real board. */
+async function flipTile(tile, path, index){
+  if (path.length < 2) return;
+  const run = document.createElement('b');
+  run.className = 'flapRun';
+  run.setAttribute('aria-hidden', 'true');
+  const [top, bottom, fall, land] = ['hi', 'lo', 'hi fall', 'lo land'].map((c) => {
+    const half = document.createElement('i');
+    half.className = c;
+    run.append(half);
+    return half;
+  });
+  const show = (half, c) => { half.dataset.c = c; };
+  [top, bottom, fall, land].forEach((h) => show(h, path[0]));
+  tile.append(run);
+  await new Promise((r) => setTimeout(r, 60 + index * 70));
+  const flips = path.length - 1;
+  for (let n = 1; n <= flips && tile.isConnected; n++){
+    const left = flips - n;
+    const half = left === 0 ? 130 : left === 1 ? 95 : left === 2 ? 70 : 45;
+    show(top, path[n]); show(bottom, path[n - 1]);
+    show(fall, path[n - 1]); show(land, path[n]);
+    fall.animate([{ transform: 'perspective(120px) rotateX(0)', filter: 'brightness(1)' }, { transform: 'perspective(120px) rotateX(-90deg)', filter: 'brightness(.5)' }],
+      { duration: half, easing: 'ease-in', fill: 'forwards' });
+    try {
+      await land.animate([{ transform: 'perspective(120px) rotateX(90deg)', filter: 'brightness(1.5)' }, { transform: 'perspective(120px) rotateX(0)', filter: 'brightness(1)' }],
+        { duration: half, delay: half, easing: left ? 'linear' : 'cubic-bezier(.3,1.5,.6,1)', fill: 'both' }).finished;
+    } catch (e) { break; }
+  }
+  run.remove();
+}
+
 function renderAccount(ent){
   syncPreviewWatermark(ent);
-  $('creditsChipText').textContent = WTCCreditsCore.chipLabel(ent);
+  setCreditsText($('creditsChipText'), WTCCreditsCore.chipLabel(ent));
   $('creditsChip').dataset.empty = String(!!ent && !ent.pro && ent.credits === 0);
   renderPlan(ent);
   if (!ent) return;
-  $('accountBalance').textContent = ent.admin
+  setCreditsText($('accountBalance'), ent.admin
     ? 'Admin. Unlimited exports, no payment.'
     : ent.pro
     ? 'Pro' + (ent.proUntil ? ' until ' + new Date(ent.proUntil).toLocaleDateString() : '')
-    : WTCCreditsCore.chipLabel(ent);
+    : WTCCreditsCore.chipLabel(ent));
   const signedIn = !ent.offline && !ent.isAnonymous;
   if (!signedIn && billingExtrasFor){
     billingExtrasFor = null;
-    billingStateCode = null;
+    billingLocTurn++;
+    billingLoc = defaultBillingLoc();
+    billingLocSaved = false;
     renderInvoices([]);
   } else if (signedIn && $('accountDialog').open && billingExtrasFor !== (ent.email || true)) {
     loadBillingExtras();
@@ -5699,26 +6079,15 @@ function wireAccountUI(){
     showToast('Signed out');
   });
 
-  $('currencyToggle').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-currency]');
-    if (!btn) return;
-    billingCurrency = btn.dataset.currency;
-    renderPlan(WTCCredits.get());
+  makeCombo('billingCountrySelect', 'billingCountryInput', COUNTRY_ALIASES);
+  makeCombo('billingStateSelect', 'billingStateInput', STATE_ALIASES);
+  $('billingCountrySelect').addEventListener('change', (e) => {
+    billingLoc = { country: e.target.value, state: '' };
+    saveBillingLoc();
   });
-
-  $('billingStateSelect').addEventListener('change', async (e) => {
-    const code = e.target.value;
-    const prev = billingStateCode;
-    billingStateCode = code || null;
-    syncBillingButtons();
-    if (!code) return;
-    try { await WTCCredits.setBillingState(code); $('billingStatus').textContent = ''; }
-    catch (err) {
-      billingStateCode = prev;
-      e.target.value = prev || '';
-      syncBillingButtons();
-      $('billingStatus').textContent = err.message;
-    }
+  $('billingStateSelect').addEventListener('change', (e) => {
+    billingLoc = { country: 'IN', state: e.target.value };
+    saveBillingLoc();
   });
 
   $('intervalToggle').addEventListener('click', (e) => {
@@ -5741,16 +6110,18 @@ function wireAccountUI(){
   $('packBtn').addEventListener('click', async () => {
     const btn = $('packBtn');
     btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
     $('billingStatus').textContent = 'Opening checkout…';
     try {
       const before = WTCCredits.get().credits;
-      const result = await WTCCredits.buyCreditPack(billingCurrency, checkoutUi);
+      const result = await WTCCredits.buyCreditPack(checkoutUi);
       if (result.status === 'paid'){
         showPaidStatus(result.paymentId, WTCCredits.get().credits > before ? 'Credits added.' : 'Credits arrive within a minute.');
       } else $('billingStatus').textContent = '';
     } catch (err) {
       $('billingStatus').textContent = err.message;
     } finally {
+      btn.removeAttribute('aria-busy');
       syncBillingButtons();
     }
   });
@@ -5758,15 +6129,17 @@ function wireAccountUI(){
   $('upgradeBtn').addEventListener('click', async () => {
     const btn = $('upgradeBtn');
     btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
     $('billingStatus').textContent = 'Opening checkout…';
     try {
-      const result = await WTCCredits.startCheckout(billingCurrency, billingInterval, checkoutUi);
+      const result = await WTCCredits.startCheckout(billingInterval, checkoutUi);
       if (result.status === 'paid'){
         showPaidStatus(result.paymentId, WTCCredits.get().pro ? 'Welcome to Pro.' : 'Pro turns on within a minute.');
       } else $('billingStatus').textContent = '';
     } catch (err) {
       $('billingStatus').textContent = err.message;
     } finally {
+      btn.removeAttribute('aria-busy');
       syncBillingButtons();
     }
   });
@@ -6292,7 +6665,26 @@ function centerCardInScroller(card){
   scroller.scrollTo({ top: Math.max(0, target), behavior: 'smooth' });
 }
 
+/* Rebuilds the cards, then glides each one from where it was: a new message
+ * rises in, a deleted one's neighbours close the gap, reordered cards swap,
+ * and Contact/Me slides the card across. */
 function renderMessageList(){
+  const cards = () => Array.from($('messageList').querySelectorAll('.msgCard'));
+  const animate = !prefersReducedMotion && !LOW_END_DEVICE;
+  const before = new Map();
+  if (animate) cards().forEach((c) => before.set(c.dataset.msgId, [c.offsetLeft, c.offsetTop]));
+  buildMessageList();
+  if (!before.size) return;
+  const moves = cards().map((c) => ({ c, was: before.get(c.dataset.msgId), x: c.offsetLeft, y: c.offsetTop }));
+  if (moves.filter((m) => !m.was).length > 1) return; // another script was loaded
+  const timing = { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' };
+  moves.forEach(({ c, was, x, y }) => {
+    if (!was) c.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], timing);
+    else if (was[0] !== x || was[1] !== y) c.animate([{ transform: `translate(${was[0] - x}px, ${was[1] - y}px)` }, { transform: 'none' }], timing);
+  });
+}
+
+function buildMessageList(){
   pruneInvalidReplies();
   pruneTimeline();
   const container = $('messageList');

@@ -72,7 +72,7 @@ function orderEvent(extra: Record<string, unknown> = {}) {
 
 Deno.test('a paid pack order grants the pack credits', () => {
   assertEquals(packGrantForEvent(orderEvent()), { orderId: 'order_1', userId: 'u-1', credits: CREDIT_PACK.credits });
-  assertEquals([CREDIT_PACK.amounts.INR, CREDIT_PACK.amounts.USD], [17600, 299]); // ₹149 + 18% GST, rounded
+  assertEquals([CREDIT_PACK.amounts.INR, CREDIT_PACK.amounts.USD], [9900, 299]); // ₹99 including 18% GST
   assertEquals(packGrantForEvent(orderEvent({ currency: 'USD', amount_paid: CREDIT_PACK.amounts.USD }))?.credits, CREDIT_PACK.credits);
 });
 
@@ -86,13 +86,11 @@ Deno.test('pack orders with a wrong amount, kind, status or user are ignored', (
 });
 
 Deno.test('packOrderFor prices by currency and tags the order', () => {
-  const o = packOrderFor('INR', 'u-1', '27');
-  assertEquals(o.amount, 17600);
-  assertEquals(o.notes, { user_id: 'u-1', kind: 'credit_pack', item: 'credit_pack', credits: String(CREDIT_PACK.credits), state: '27' });
-  const usd = packOrderFor('USD', 'u-1', null);
-  assertEquals([usd.amount, usd.notes.state], [299, undefined]);
-  assertEquals(packOrderFor('EUR', 'u-1', '27').notes.state, undefined); // state only on INR orders
-  assertEquals(packOrderFor('EUR', 'u-1', null).currency, 'USD');
+  const o = packOrderFor({ country: 'IN', state: '27' }, 'u-1');
+  assertEquals(o.amount, 9900);
+  assertEquals(o.notes, { user_id: 'u-1', kind: 'credit_pack', item: 'credit_pack', credits: String(CREDIT_PACK.credits), country: 'IN', state: '27' });
+  const usd = packOrderFor({ country: 'US', state: null }, 'u-1');
+  assertEquals([usd.amount, usd.currency, usd.notes.country, usd.notes.state], [299, 'USD', 'US', undefined]);
 });
 
 Deno.test('CORS only echoes allowed origins', () => {
@@ -103,21 +101,26 @@ Deno.test('CORS only echoes allowed origins', () => {
   assertEquals(corsHeaders('https://staging.example', 'https://staging.example')['access-control-allow-origin'], 'https://staging.example');
 });
 
+const US = { country: 'US', state: null };
+const IN = (state: string) => ({ country: 'IN', state });
+
 Deno.test('an unpaid subscription on the same plan is reused; anything else is not', () => {
-  assertEquals(reusableSubscriptionId({ id: 'sub_1', status: 'created', plan_id: 'plan_usd' }, 'plan_usd', null), 'sub_1');
-  assertEquals(reusableSubscriptionId({ id: 'sub_1', status: 'created', plan_id: 'plan_inr' }, 'plan_usd', null), null);
+  assertEquals(reusableSubscriptionId({ id: 'sub_1', status: 'created', plan_id: 'plan_usd', notes: { country: 'US' } }, 'plan_usd', US), 'sub_1');
+  assertEquals(reusableSubscriptionId({ id: 'sub_1', status: 'created', plan_id: 'plan_inr' }, 'plan_usd', US), null);
   for (const status of ['active', 'authenticated', 'cancelled', 'completed', 'expired', 'halted', 'pending']) {
-    assertEquals(reusableSubscriptionId({ id: 'sub_1', status, plan_id: 'plan_usd' }, 'plan_usd', null), null, status);
+    assertEquals(reusableSubscriptionId({ id: 'sub_1', status, plan_id: 'plan_usd' }, 'plan_usd', US), null, status);
   }
-  assertEquals(reusableSubscriptionId(null, 'plan_usd', null), null);
-  assertEquals(reusableSubscriptionId({ error: { code: 'BAD_REQUEST_ERROR' } }, 'plan_usd', null), null);
+  assertEquals(reusableSubscriptionId(null, 'plan_usd', US), null);
+  assertEquals(reusableSubscriptionId({ error: { code: 'BAD_REQUEST_ERROR' } }, 'plan_usd', US), null);
 });
 
-Deno.test('an unpaid INR subscription is reused only for the same buyer state', () => {
-  const sub = { id: 'sub_2', status: 'created', plan_id: 'plan_inr', notes: { state: '27' } };
-  assertEquals(reusableSubscriptionId(sub, 'plan_inr', '27'), 'sub_2');
-  assertEquals(reusableSubscriptionId(sub, 'plan_inr', '29'), null);
-  assertEquals(reusableSubscriptionId({ ...sub, notes: {} }, 'plan_inr', '27'), null);
+Deno.test('an unpaid INR subscription is reused only for the same buyer location', () => {
+  const sub = { id: 'sub_2', status: 'created', plan_id: 'plan_inr', notes: { country: 'IN', state: '27' } };
+  assertEquals(reusableSubscriptionId(sub, 'plan_inr', IN('27')), 'sub_2');
+  assertEquals(reusableSubscriptionId(sub, 'plan_inr', IN('29')), null);
+  assertEquals(reusableSubscriptionId({ ...sub, notes: {} }, 'plan_inr', IN('27')), null);
+  const usd = { id: 'sub_3', status: 'created', plan_id: 'plan_usd', notes: { country: 'US' } };
+  assertEquals(reusableSubscriptionId(usd, 'plan_usd', { country: 'GB', state: null }), null);
 });
 
 Deno.test('only subscriptions that can still charge are cancelled before deletion', () => {

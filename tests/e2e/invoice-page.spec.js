@@ -36,7 +36,7 @@ test('the buyer sees a GST tax invoice with the CGST and UTGST split', async ({ 
   await expect(doc).toContainText(no);
   await expect(doc).toContainText('35AAAAA0000A1Z5');
   await expect(doc).toContainText('Test address, Test City');
-  await expect(doc).toContainText('Andaman and Nicobar Islands (35)');
+  await expect(page.locator('#placeOfSupply')).toHaveText('India');
   await expect(doc).toContainText('998439');
   await expect(doc).toContainText('CGST 9%');
   await expect(doc).toContainText('UTGST 9%');
@@ -49,21 +49,23 @@ test('the buyer sees a GST tax invoice with the CGST and UTGST split', async ({ 
 
 test('an IGST invoice for another state', async ({ page }) => {
   const userId = await signIn(page);
-  const no = await issue(userId, { place_of_supply: '27', cgst_minor: 0, utgst_minor: 0, igst_minor: 8985 });
+  const no = await issue(userId, { buyer_country: 'IN', place_of_supply: '27', cgst_minor: 0, utgst_minor: 0, igst_minor: 8985 });
   await page.goto(url(no));
   await expect(page.locator('#invoice')).toContainText('IGST 18%');
   await expect(page.locator('#invoice')).toContainText('Maharashtra (27)');
+  await expect(page.locator('#buyerLocation')).toHaveText('Maharashtra, India');
   await expect(page.locator('#invoice')).not.toContainText('CGST');
 });
 
 test('an export invoice carries the LUT line and no tax rows', async ({ page }) => {
   const userId = await signIn(page);
-  const no = await issue(userId, { currency: 'USD', international: true, treatment: 'export', place_of_supply: '96',
+  const no = await issue(userId, { currency: 'USD', international: true, treatment: 'export', place_of_supply: '96', buyer_country: 'US',
     taxable_minor: 800, cgst_minor: 0, utgst_minor: 0, igst_minor: 0, total_minor: 800, inr_value_minor: 70400 });
   await page.goto(url(no));
   const doc = page.locator('#invoice');
   await expect(doc).toContainText('Supply meant for export under LUT without payment of integrated tax (LUT ARN AD350000000000X)');
   await expect(doc).toContainText('Outside India');
+  await expect(page.locator('#buyerLocation')).toHaveText('United States');
   await expect(doc).toContainText('$8.00');
   await expect(doc).toContainText('US Dollars Eight Only');
   await expect(doc).not.toContainText('GST 9%');

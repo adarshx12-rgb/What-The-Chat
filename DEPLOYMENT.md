@@ -71,12 +71,12 @@ Functions: `npx supabase functions deploy billing` and
 `npx supabase functions deploy razorpay-webhook --no-verify-jwt`.
 
 Razorpay setup for billing:
-- Plans: monthly `RAZORPAY_PLAN_USD` / `RAZORPAY_PLAN_INR` ($8 / **₹589**) and yearly
-  `RAZORPAY_PLAN_USD_YEARLY` / `RAZORPAY_PLAN_INR_YEARLY` ($64 / **₹4,719**). INR plans
-  include 18% GST (₹499 / ₹3,999 + GST, rounded): create them at **58900** and
-  **471900** paise. Without the yearly secrets, Yearly checkout shows "not available yet".
-- Credit pack: 100 credits for ₹176 (₹149 + GST) / $2.99, set in
-  `supabase/functions/_shared/razorpay.ts` (`CREDIT_PACK`, 17600 paise) and shown from
+- Plans: monthly `RAZORPAY_PLAN_USD` / `RAZORPAY_PLAN_INR` ($8 / **₹199**) and yearly
+  `RAZORPAY_PLAN_USD_YEARLY` / `RAZORPAY_PLAN_INR_YEARLY` ($64 / **₹1,599**). INR plans
+  include 18% GST in the price: create them at **19900** and
+  **159900** paise. Without the yearly secrets, Yearly checkout shows "not available yet".
+- Credit pack: 100 credits for ₹99 (GST included) / $2.99, set in
+  `supabase/functions/_shared/razorpay.ts` (`CREDIT_PACK`, 9900 paise) and shown from
   `assets/credits-config.js`. Keep both in sync.
 
 ### GST invoices

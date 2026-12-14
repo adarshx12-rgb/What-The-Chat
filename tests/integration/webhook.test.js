@@ -10,7 +10,7 @@ const env = Object.fromEntries(execSync('npx supabase status -o env', { cwd: roo
   .split(/\r?\n/).map((l) => l.match(/^([A-Z_]+)="?(.*?)"?$/)).filter(Boolean).map((m) => [m[1], m[2]]));
 const admin = createClient(env.API_URL, env.SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const URL_ = env.API_URL + '/functions/v1/razorpay-webhook';
-const SECRET = 'whsec_local_test';
+const SECRET = process.env.WEBHOOK_SECRET || 'whsec_local_test';
 
 function sign(body){ return crypto.createHmac('sha256', SECRET).update(body).digest('hex'); }
 function post(body, signature){
@@ -78,7 +78,7 @@ test('webhook: a paid credit pack adds 100 credits once; a wrong amount adds non
   } } } });
 
   const before = await credits();
-  const good = order('order_it_' + Date.now(), 17600);
+  const good = order('order_it_' + Date.now(), 9900);
   for (let i = 0; i < 2; i++) assert.equal((await post(good, sign(good))).status, 200);
   assert.equal(await credits(), before + 100);
 
@@ -170,7 +170,7 @@ test('webhook: a credit pack paid in USD on a foreign card gets an export invoic
     ['export', '96', 0, 299, 26300, 'AD350000000000X']);
 });
 
-test('billing: INR checkout needs a valid state first', async () => {
+test('billing: checkout needs a valid location first', async () => {
   const email = `state-${Date.now()}@example.com`;
   const { data: created, error } = await admin.auth.admin.createUser({ email, password: 'pw-123456!', email_confirm: true });
   assert.ifError(error);
@@ -182,13 +182,18 @@ test('billing: INR checkout needs a valid state first', async () => {
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + signed.session.access_token, apikey: env.ANON_KEY },
     body: JSON.stringify(body),
   });
-  let res = await call({ action: 'pack', currency: 'INR' });
+  let res = await call({ action: 'pack' });
   assert.equal(res.status, 400);
-  assert.deepEqual(await res.json(), { error: 'state_required' });
-  res = await call({ action: 'set_state', state: '99' });
-  assert.deepEqual([res.status, await res.json()], [400, { error: 'bad_state' }]);
-  res = await call({ action: 'set_state', state: '27' });
+  assert.deepEqual(await res.json(), { error: 'location_required' });
+  for (const bad of [{ country: 'IN' }, { country: 'IN', state: '99' }, { country: 'XX' }]) {
+    res = await call({ action: 'set_location', ...bad });
+    assert.deepEqual([res.status, await res.json()], [400, { error: 'bad_location' }]);
+  }
+  res = await call({ action: 'set_location', country: 'IN', state: '27' });
   assert.equal(res.status, 200);
-  const { data: p } = await admin.from('profiles').select('billing_state').eq('user_id', created.user.id).single();
-  assert.equal(p.billing_state, '27');
+  const { data: p } = await admin.from('profiles').select('billing_country, billing_state').eq('user_id', created.user.id).single();
+  assert.deepEqual(p, { billing_country: 'IN', billing_state: '27' });
+  assert.equal((await call({ action: 'set_location', country: 'US', state: '27' })).status, 200);
+  const { data: p2 } = await admin.from('profiles').select('billing_country, billing_state').eq('user_id', created.user.id).single();
+  assert.deepEqual(p2, { billing_country: 'US', billing_state: null });
 });

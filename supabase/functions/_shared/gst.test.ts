@@ -1,32 +1,33 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { amountInWords, formatInvoiceNo, fySeries, GST_STATES, isStateCode, taxSplit } from './gst.ts';
+import { cleanLocation, currencyFor, amountInWords, formatInvoiceNo, fySeries, GST_STATES, isStateCode, taxSplit } from './gst.ts';
 
 const base = { international: false, inrValueMinor: null, sellerState: '35' } as const;
 
 Deno.test('INR in another state → IGST on the round total', () => {
-  const r = taxSplit({ ...base, totalMinor: 58900, currency: 'INR', buyerState: '27' });
-  assertEquals([r.treatment, r.placeOfSupply, r.taxableMinor, r.igstMinor, r.cgstMinor, r.utgstMinor], ['domestic', '27', 49915, 8985, 0, 0]);
+  const r = taxSplit({ ...base, totalMinor: 29900, currency: 'INR', buyerState: '27' });
+  assertEquals([r.treatment, r.placeOfSupply, r.taxableMinor, r.igstMinor, r.cgstMinor, r.utgstMinor], ['domestic', '27', 25339, 4561, 0, 0]);
 });
 
 Deno.test('INR in Andaman → CGST + UTGST, odd paise go to UTGST', () => {
-  const r = taxSplit({ ...base, totalMinor: 58900, currency: 'INR', buyerState: '35' });
-  assertEquals([r.cgstMinor, r.utgstMinor, r.igstMinor, r.taxableMinor + r.cgstMinor + r.utgstMinor], [4493, 4492, 0, 58900]);
+  const r = taxSplit({ ...base, totalMinor: 29900, currency: 'INR', buyerState: '35' });
+  assertEquals([r.cgstMinor, r.utgstMinor, r.igstMinor, r.taxableMinor + r.cgstMinor + r.utgstMinor], [2281, 2280, 0, 29900]);
 });
 
-Deno.test('yearly and pack totals', () => {
-  assertEquals(taxSplit({ ...base, totalMinor: 471900, currency: 'INR', buyerState: '27' }).taxableMinor, 399915);
-  const pack = taxSplit({ ...base, totalMinor: 17600, currency: 'INR', buyerState: '27' });
-  assertEquals([pack.taxableMinor, pack.igstMinor], [14915, 2685]);
+Deno.test('monthly, yearly and pack totals', () => {
+  assertEquals(taxSplit({ ...base, totalMinor: 19900, currency: 'INR', buyerState: '27' }).taxableMinor, 16864);
+  assertEquals(taxSplit({ ...base, totalMinor: 159900, currency: 'INR', buyerState: '27' }).taxableMinor, 135508);
+  const pack = taxSplit({ ...base, totalMinor: 9900, currency: 'INR', buyerState: '27' });
+  assertEquals([pack.taxableMinor, pack.igstMinor], [8390, 1510]);
 });
 
 Deno.test('INR paid with an international card is still domestic', () => {
-  const r = taxSplit({ ...base, totalMinor: 58900, currency: 'INR', international: true, buyerState: '27' });
-  assertEquals([r.treatment, r.igstMinor], ['domestic', 8985]);
+  const r = taxSplit({ ...base, totalMinor: 29900, currency: 'INR', international: true, buyerState: '27' });
+  assertEquals([r.treatment, r.igstMinor], ['domestic', 4561]);
 });
 
 Deno.test('INR without a buyer state falls back to the seller state', () => {
-  const r = taxSplit({ ...base, totalMinor: 58900, currency: 'INR', buyerState: null });
-  assertEquals([r.placeOfSupply, r.cgstMinor, r.utgstMinor], ['35', 4493, 4492]);
+  const r = taxSplit({ ...base, totalMinor: 29900, currency: 'INR', buyerState: null });
+  assertEquals([r.placeOfSupply, r.cgstMinor, r.utgstMinor], ['35', 2281, 2280]);
 });
 
 Deno.test('USD + international card → export, no tax, place 96', () => {
@@ -76,4 +77,17 @@ Deno.test('state codes', () => {
   assertEquals(isStateCode('35'), true);
   assertEquals(isStateCode('99'), false);
   assertEquals(isStateCode(35), false);
+});
+
+Deno.test('a location is India with a state, or another country without one', () => {
+  assertEquals(cleanLocation('IN', '27'), { country: 'IN', state: '27' });
+  assertEquals(cleanLocation('US', '27'), { country: 'US', state: null });
+  for (const [c, st] of [['IN', null], ['IN', '99'], ['XX', null], ['us', null], [undefined, '27'], ['', '']]) {
+    assertEquals(cleanLocation(c, st), null);
+  }
+});
+
+Deno.test('the location decides the currency', () => {
+  assertEquals(currencyFor({ country: 'IN', state: '27' }), 'INR');
+  assertEquals(currencyFor({ country: 'GB', state: null }), 'USD');
 });

@@ -1,4 +1,6 @@
 // Pure Razorpay helpers, kept separate from the HTTP handlers so they can be unit-tested.
+import { currencyFor, type Location, locationNotes } from './gst.ts';
+
 const GRACE_SECONDS = 2 * 86400; // covers renewal webhooks arriving late
 const FALLBACK_MS = 33 * 86400_000;
 
@@ -44,16 +46,12 @@ export function planIdFor(currency: string, env: PlanEnv, interval = 'month'): s
 }
 
 // One-time credit pack. Amounts are in the smallest unit (paise / cents); INR
-// is ₹149 + 18% GST rounded to whole rupees. They
-// must match the prices shown in assets/credits-config.js.
-export const CREDIT_PACK = { credits: 100, amounts: { INR: 17600, USD: 299 } as Record<string, number> };
+// includes 18% GST. They must match the prices shown in assets/credits-config.js.
+export const CREDIT_PACK = { credits: 100, amounts: { INR: 9900, USD: 299 } as Record<string, number> };
 
-// The buyer's GST state goes on INR orders; the invoice reads it back from
-// the order notes, so a later change of state never rewrites old invoices.
-export function packOrderFor(currency: string, userId: string, state: string | null) {
-  const cur = currency === 'INR' ? 'INR' : 'USD';
-  const notes: Record<string, string> = { user_id: userId, kind: 'credit_pack', item: 'credit_pack', credits: String(CREDIT_PACK.credits) };
-  if (cur === 'INR' && state) notes.state = state;
+export function packOrderFor(loc: Location, userId: string) {
+  const cur = currencyFor(loc);
+  const notes: Record<string, string> = { user_id: userId, kind: 'credit_pack', item: 'credit_pack', credits: String(CREDIT_PACK.credits), ...locationNotes(loc) };
   return { amount: CREDIT_PACK.amounts[cur], currency: cur, notes };
 }
 
@@ -72,12 +70,12 @@ export function packGrantForEvent(event: any): { orderId: string; userId: string
 }
 
 // A subscription the user opened but never paid ('created') on the same plan
-// and for the same GST state can be handed to Checkout again instead of
+// and for the same location can be handed to Checkout again instead of
 // creating another one.
 // deno-lint-ignore no-explicit-any
-export function reusableSubscriptionId(sub: any, planId: string, state: string | null): string | null {
+export function reusableSubscriptionId(sub: any, planId: string, loc: Location): string | null {
   if (!sub || sub.status !== 'created' || sub.plan_id !== planId || typeof sub.id !== 'string') return null;
-  return (sub.notes?.state ?? null) === state ? sub.id : null;
+  return sub.notes?.country === loc.country && (sub.notes?.state ?? null) === loc.state ? sub.id : null;
 }
 
 // Subscription states that can still charge the customer, so they must be

@@ -402,17 +402,17 @@
         </div>
       </div>
 
-      <h1 class="mt-10 text-center lg:mt-14">
+      <h1 class="hero-title mt-10 text-center lg:mt-14">
         <span class="label rule-x mx-auto mb-6 max-w-xl text-muted">WhatsApp chat generator</span>
         <span class="display display-xl block text-ink">Turn scripted chats into polished vertical videos.</span>
       </h1>
 
-      <p class="mx-auto mt-8 max-w-2xl text-center text-lg leading-relaxed text-muted lg:text-xl">
+      <p class="hero-in mx-auto mt-8 max-w-2xl text-center text-lg leading-relaxed text-muted lg:text-xl">
         Write a scripted WhatsApp chat in Android or iOS style, preview every message, and record clean 9:16 videos
         without screen capture or a visible mouse cursor.
       </p>
 
-      <div class="mt-10 flex flex-col items-center justify-center gap-6 sm:flex-row sm:gap-10">
+      <div class="hero-in mt-10 flex flex-col items-center justify-center gap-6 sm:flex-row sm:gap-10" style="--d:.2s">
         <a href="app/index.html" class="btn btn-primary h-12 px-7 text-base">
           Get Started
           <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="#i-arrow-right"/></svg>
@@ -420,7 +420,7 @@
         <a href="#how-it-works" class="link-big text-ink">See How It Works</a>
       </div>
 
-      <p class="mono mt-7 flex items-center justify-center gap-2 text-muted">
+      <p class="hero-in mono mt-7 flex items-center justify-center gap-2 text-muted" style="--d:.28s">
         <svg aria-hidden="true" class="icon text-accent-hover" viewBox="0 0 24 24"><use href="#i-check"/></svg>
         No screen recording required
       </p>
@@ -750,8 +750,8 @@
           <div class="win-bar"><span>pro.plan</span><span class="mono text-accent">Popular</span></div>
           <div class="flex flex-1 flex-col p-6">
             <h3 id="plan-pro" class="text-xl font-semibold tracking-tight">Pro</h3>
-            <p class="mt-4"><span class="display text-5xl tabular-nums" data-inr="₹499" data-usd="$8">$8</span><span class="text-sm text-muted" data-inr=" + GST" data-usd=""></span><span class="text-sm text-muted"> / month</span></p>
-            <p class="mt-1 text-sm text-muted">or <span class="font-semibold text-ink" data-inr="₹3,999 + GST" data-usd="$64">$64</span> a year, about 2 months free.</p>
+            <p class="mt-4"><span class="display text-5xl tabular-nums" data-inr="₹199" data-usd="$8">$8</span><span class="text-sm text-muted"> / month</span><span class="text-sm text-muted" data-inr=" incl. GST" data-usd=""></span></p>
+            <p class="mt-1 text-sm text-muted">or <span class="font-semibold text-ink" data-inr="₹1,599" data-usd="$64">$64</span> a year, save 33%.</p>
             <ul class="mt-6 flex flex-1 flex-col gap-3 text-sm text-ink">
             <li class="flex gap-2.5"><svg aria-hidden="true" class="icon h-4 w-4 flex-shrink-0 text-accent-hover" viewBox="0 0 24 24"><use href="#i-check"/></svg><span>Unlimited videos and screenshots</span></li>
             <li class="flex gap-2.5"><svg aria-hidden="true" class="icon h-4 w-4 flex-shrink-0 text-accent-hover" viewBox="0 0 24 24"><use href="#i-check"/></svg><span>Full-length videos, no 60-second limit</span></li>
@@ -766,7 +766,7 @@
           <div class="win-bar"><span>credits.pack</span><span class="dots" aria-hidden="true"><i></i><i></i></span></div>
           <div class="flex flex-1 flex-col p-6">
             <h3 id="plan-pack" class="text-xl font-semibold tracking-tight">Credit pack</h3>
-            <p class="mt-4"><span class="display text-5xl tabular-nums" data-inr="₹149" data-usd="$2.99">$2.99</span><span class="text-sm text-muted" data-inr=" + GST" data-usd=""></span><span class="text-sm text-muted"> once</span></p>
+            <p class="mt-4"><span class="display text-5xl tabular-nums" data-inr="₹99" data-usd="$2.99">$2.99</span><span class="text-sm text-muted"> once</span><span class="text-sm text-muted" data-inr=" incl. GST" data-usd=""></span></p>
             <p class="mt-1 text-sm text-muted">100 credits, no subscription.</p>
             <ul class="mt-6 flex flex-1 flex-col gap-3 text-sm text-ink">
             <li class="flex gap-2.5"><svg aria-hidden="true" class="icon h-4 w-4 flex-shrink-0 text-accent-hover" viewBox="0 0 24 24"><use href="#i-check"/></svg><span>100 screenshots, or about 5 minutes of video</span></li>
@@ -940,7 +940,13 @@
     currencyButtons.forEach(function(b){ b.setAttribute('aria-pressed', String(b.getAttribute('data-currency') === cur)); });
   }
   currencyButtons.forEach(function(b){
-    b.addEventListener('click', function(){ setCurrency(b.getAttribute('data-currency')); });
+    b.addEventListener('click', function(){
+      setCurrency(b.getAttribute('data-currency'));
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      document.querySelectorAll('[data-inr]').forEach(function(el){
+        el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'ease-out' });
+      });
+    });
   });
   var tz = '';
   try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
@@ -1071,7 +1077,12 @@
   });
   mobileMenu.querySelectorAll('a').forEach(function(a){
     a.addEventListener('click', function(){
+      // Close at once here: a menu still shrinking would move the section
+      // the link is scrolling to.
+      mobileMenu.style.transition = 'none';
       mobileMenu.classList.add('hidden');
+      void mobileMenu.offsetHeight;
+      mobileMenu.style.transition = '';
       menuToggle.setAttribute('aria-expanded', 'false');
       menuToggle.setAttribute('aria-label', 'Open menu');
       iconOpen.classList.remove('hidden');
@@ -1083,7 +1094,12 @@
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!reduceMotion && 'IntersectionObserver' in window){
     var targets = document.querySelectorAll('[data-reveal]');
-    targets.forEach(function(el){ el.classList.add('reveal-hidden'); });
+    targets.forEach(function(el){
+      // Items side by side arrive one after another.
+      var group = Array.prototype.filter.call(el.parentNode.children, function(c){ return c.hasAttribute('data-reveal'); });
+      el.style.setProperty('--d', Math.min(group.indexOf(el), 5) * 0.07 + 's');
+      el.classList.add('reveal-hidden');
+    });
     var io = new IntersectionObserver(function(entries){
       entries.forEach(function(entry){
         if (entry.isIntersecting){

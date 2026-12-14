@@ -186,12 +186,82 @@
     .projects-drawer{position:fixed;top:0;bottom:0;left:0;z-index:50;
       width:min(380px,90vw);display:flex;flex-direction:column;
       background:var(--color-base);border-right:1.5px solid var(--color-night);
-      transform:translateX(-100%);transition:transform .28s ease;box-shadow:6px 0 0 rgb(9 23 46 / 25%);}
-    .projects-drawer.open{transform:translateX(0);}
+      transform:translateX(-100%);transition:transform .28s ease;}
+    .projects-drawer.open{transform:translateX(0);box-shadow:6px 0 0 rgb(9 23 46 / 25%);}
   }
 
+  /* ===== MOTION =====
+     Hover uses translate/scale so it never fights .reveal's transform. */
+  :root{--ease-out:cubic-bezier(.2,.8,.2,1);interpolate-size:allow-keywords;}
+  .btn{transition:background-color .15s ease,color .15s ease,border-color .15s ease,box-shadow .15s ease,translate .15s var(--ease-out),scale .15s var(--ease-out);}
+  .btn svg,.win-bar button svg{transition:translate .2s var(--ease-out),rotate .2s var(--ease-out),scale .2s var(--ease-out);}
+  .btn:active{transform:none;scale:.97;}
+  .btn-primary:active,.btn-dark:active,.btn-secondary:active{scale:none;translate:2px 2px;}
+  .btn-primary:active{box-shadow:1px 1px 0 var(--color-night);}
+  .reveal{transition:opacity .6s ease var(--d,0s),transform .7s var(--ease-out) var(--d,0s),translate .2s var(--ease-out),box-shadow .2s ease;}
+  .price-toggle button{transition:background-color .18s ease,color .18s ease;}
+  .price-toggle button:active{scale:.97;}
+  .faq-item summary{transition:translate .2s var(--ease-out);}
+  .card{transition:border-color .15s ease,box-shadow .15s ease,opacity .25s ease,translate .25s var(--ease-out);}
+  @media (hover:hover){
+    .btn-primary:hover:not(:active){translate:-1px -1px;box-shadow:4px 4px 0 var(--color-night);}
+    .btn-dark:hover:not(:active),.btn-secondary:hover:not(:active){translate:-1px -1px;box-shadow:2px 2px 0 rgb(9 23 46 / 35%);}
+    .btn:hover svg:has(use[href="#i-arrow-right"]){translate:4px 0;}
+    .btn:hover svg:has(use[href="#i-upload"]){translate:0 -2px;}
+    .btn:hover svg:has(use[href="#i-plus"]),.win-bar button:hover svg{rotate:90deg;}
+    li.win-shadow:hover,article.win-shadow:hover{translate:-3px -3px;box-shadow:8px 8px 0 var(--color-night);}
+    article.price-featured:hover{box-shadow:8px 8px 0 var(--color-accent);}
+    .faq-item summary:hover{translate:6px 0;}
+    .card:hover{box-shadow:3px 3px 0 var(--color-night);}
+  }
+
+  /* hero: the headline rises (never hidden, it's the largest paint), the rest follows */
+  @keyframes heroRise{from{transform:translateY(26px);}}
+  @keyframes heroFade{from{opacity:0;transform:translateY(18px);}}
+  .hero-title{animation:heroRise .7s var(--ease-out);}
+  .hero-in{animation:heroFade .6s var(--ease-out) var(--d,.12s) backwards;}
+
+  /* FAQ answers open and close by height */
+  .faq-item::details-content{block-size:0;overflow:clip;opacity:0;
+    transition:block-size .28s var(--ease-out),opacity .22s ease,content-visibility .28s allow-discrete;}
+  .faq-item[open]::details-content{block-size:auto;opacity:1;}
+
+  /* phone menu */
+  #mobileMenu{overflow:clip;transition:height .26s var(--ease-out),padding .26s var(--ease-out),opacity .2s ease,display .26s allow-discrete;}
+  #mobileMenu.hidden{height:0;padding-block:0;opacity:0;}
+  @starting-style{#mobileMenu:not(.hidden){height:0;padding-block:0;opacity:0;}}
+  @keyframes iconTurn{from{opacity:0;rotate:-90deg;}}
+  #menuToggle svg{animation:iconTurn .22s var(--ease-out);}
+
+  /* account window */
+  .account-dialog{opacity:0;translate:0 14px;scale:.97;
+    transition:opacity .18s ease,translate .18s ease,scale .18s ease,overlay .18s allow-discrete,display .18s allow-discrete;}
+  .account-dialog::backdrop{opacity:0;transition:opacity .18s ease,overlay .18s allow-discrete,display .18s allow-discrete;}
+  .account-dialog:not([open]){pointer-events:none;}
+  .account-dialog[open]{opacity:1;translate:0 0;scale:1;transition-duration:.26s;transition-timing-function:var(--ease-out);}
+  .account-dialog[open]::backdrop{opacity:1;transition-duration:.26s;}
+  #accountSignedOut,#accountSignedIn{transition:opacity .24s ease,translate .24s var(--ease-out);}
+  @starting-style{
+    .account-dialog[open]{opacity:0;translate:0 22px;scale:.96;}
+    .account-dialog[open]::backdrop{opacity:0;}
+    #accountSignedOut,#accountSignedIn{opacity:0;translate:0 8px;}
+  }
+
+  /* projects drawer: rows follow the panel in */
+  .projects-drawer{transition-timing-function:var(--ease-out);}
+  .projects-drawer:not(.open) .card{opacity:0;translate:-14px 0;}
+  .projects-drawer.open .card:nth-child(2){transition-delay:.04s;}
+  .projects-drawer.open .card:nth-child(3){transition-delay:.08s;}
+  .projects-drawer.open .card:nth-child(n+4){transition-delay:.12s;}
+  .projects-drawer.open .card:hover{transition-delay:0s;}
+
+  @media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto;}}
+  ::view-transition-old(root),::view-transition-new(root){animation-duration:.18s;}
+
   @media (prefers-reduced-motion: reduce){
-    *,*::before,*::after{
+    .faq-item::details-content{transition-duration:.01ms !important;}
+    *,*::before,*::after,::backdrop{
+      transition-delay:0s !important;animation-delay:0s !important;
       animation-duration:.01ms !important;animation-iteration-count:1 !important;
       transition-duration:.01ms !important;scroll-behavior:auto !important;
     }
