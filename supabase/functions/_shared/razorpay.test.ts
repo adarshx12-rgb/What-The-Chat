@@ -147,3 +147,9 @@ Deno.test('only full refunds and lost disputes take a purchase back', () => {
   assertEquals(revokedPayment(ev('payment.dispute.lost', 0)), { paymentId: 'pay_1', reason: 'dispute' });
   assertEquals(revokedPayment(ev('payment.dispute.created', 0)), null);
 });
+
+Deno.test('an order opened before a price change still gets its credits', () => {
+  const ev = { event: 'order.paid', payload: { order: { entity: { id: 'order_1', status: 'paid', currency: 'INR', amount_paid: 17600, notes: { kind: 'credit_pack', user_id: 'u' } } } } };
+  assertEquals(packGrantForEvent(ev), null);
+  assertEquals(packGrantForEvent(ev, { ...CREDIT_PACK, past: { INR: [17600] } })?.orderId, 'order_1');
+});

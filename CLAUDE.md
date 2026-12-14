@@ -480,3 +480,14 @@ Spec `docs/superpowers/specs/2026-12-09-gst-invoices-design.md`, plan `docs/supe
 - **Sign-in links** this browser didn’t ask for (last hour) show a confirm with the account email (`guardSessionLink()`), so a crafted link can’t quietly switch accounts. Links opened on another device still work.
 - The local MP4 converter refuses every website except `file://` and localhost.
 - Tests: `supabase/tests/subscriptions.test.sql`, `tests/e2e/session-link.spec.js`, `tests/integration/webhook.test.js`.
+
+## Payment check (December 2026)
+
+- Billing action `check` asks Razorpay what the customer paid for and gives anything missing, so a late or lost webhook never leaves a buyer empty-handed. The studio calls it right after checkout (`settlePurchase()`, up to 3 times next to the normal polling) and from the **Paid but not showing?** button (`#checkPaymentBtn`, account dialog).
+- The webhook and the check share `_shared/fulfil.ts` (credits or Pro, then the invoice); `_shared/check.ts` finds the payments. Everything is safe to repeat or overlap: one grant per order, one invoice per payment (advisory lock in `issue_invoice`).
+- Nothing from the browser is trusted: the plan id comes from `profiles`, pack orders from `private.pack_checkouts` (written when the order is created, kept 90 days), and the Razorpay notes must name the same user.
+- A refunded or disputed payment never gives its purchase back (`payment_revoked()`), not through the check, a repeated webhook, or Upgrade (which cancels that plan and starts a new one).
+- After a payment, a failed balance request no longer turns the studio offline (`quietRefresh()`).
+- **When changing the credit pack price, add the old amount to `CREDIT_PACK.past`** in `_shared/razorpay.ts`.
+- Not built yet: an hourly job that finds missed payments without the customer asking, and alerts to the owner.
+- Tests: `_shared/check.test.ts`, `payment_check.test.sql`, `tests/integration/payment-check.test.js` (a stand-in Razorpay on port 18099, see `RAZORPAY_API_URL`), `tests/e2e/payment-check.spec.js` (no Docker).

@@ -125,7 +125,8 @@ Changing a setting never alters invoices already issued.
 
 Tests: `cd tests && npm install`, then `npm run unit`, `npx playwright test`
 (needs `npx supabase start`), and `npm run integration` (needs
-`npx supabase functions serve --env-file supabase/functions/.env.test`).
+`npx supabase functions serve --env-file supabase/functions/.env.test`, with
+`RAZORPAY_API_URL=http://host.docker.internal:18099` in that file; never set it on the live project).
 
 The admin list (`private.admin_emails`) is filled by hand in the Supabase SQL
 editor and never committed. Local tests serve the site on port 8090 (8080 is

@@ -873,6 +873,8 @@
   .billingStateRow label{font-size:12px;font-weight:600;}
   .billingStateRow .helperText{margin:0;}
   #billingStateRow{margin-bottom:12px;}
+  .paidCheckBtn{align-self:flex-start;min-height:32px;padding:4px 0;border:0;background:none;box-shadow:none;color:inherit;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px;}
+  .paidCheckBtn:hover:not(:disabled){background:none;text-decoration-thickness:2px;}
   .invoicesBlock{display:flex;flex-direction:column;gap:6px;margin-top:12px;}
   .invoicesBlock h3{margin:0;font-size:14px;}
   .invoicesBlock .helperText{margin:0;}
@@ -1228,6 +1230,7 @@
           <button type="button" class="btnBlock" id="cancelPlanBtn">Cancel plan</button>
         </div>
         <p class="helperText" id="billingStatus" aria-live="polite"></p>
+        <button type="button" class="paidCheckBtn" id="checkPaymentBtn">Paid but not showing?</button>
       </div>
       <section class="invoicesBlock" id="invoicesSection" aria-labelledby="invoicesTitle">
         <h3 id="invoicesTitle">Invoices</h3>
@@ -5937,6 +5940,7 @@ function renderPlan(ent){
   $('billingStateSelect').value = billingLoc.state;
   Object.values(combos).forEach((sync) => sync());
   $('planCard').hidden = !signedIn || ent.pro;
+  $('checkPaymentBtn').hidden = !signedIn || ent.admin;
   $('packCard').hidden = !signedIn || ent.pro;
   $('proSection').hidden = !signedIn || !ent.pro || ent.admin;
   syncSeg('intervalToggle', 'interval', billingInterval);
@@ -6143,7 +6147,7 @@ function wireAccountUI(){
       const before = WTCCredits.get().credits;
       const result = await WTCCredits.buyCreditPack(checkoutUi);
       if (result.status === 'paid'){
-        showPaidStatus(result.paymentId, WTCCredits.get().credits > before ? 'Credits added.' : 'Credits arrive within a minute.');
+        showPaidStatus(result.paymentId, WTCCredits.get().credits > before ? 'Credits added.' : 'Credits arrive within a few minutes. If they don’t, use “Paid but not showing?”.');
       } else $('billingStatus').textContent = '';
     } catch (err) {
       $('billingStatus').textContent = err.message;
@@ -6161,13 +6165,35 @@ function wireAccountUI(){
     try {
       const result = await WTCCredits.startCheckout(billingInterval, checkoutUi);
       if (result.status === 'paid'){
-        showPaidStatus(result.paymentId, WTCCredits.get().pro ? 'Welcome to Pro.' : 'Pro turns on within a minute.');
+        showPaidStatus(result.paymentId, WTCCredits.get().pro ? 'Welcome to Pro.' : 'Pro turns on within a few minutes. If it doesn’t, use “Paid but not showing?”.');
       } else $('billingStatus').textContent = '';
     } catch (err) {
       $('billingStatus').textContent = err.message;
     } finally {
       btn.removeAttribute('aria-busy');
       syncBillingButtons();
+    }
+  });
+
+  $('checkPaymentBtn').addEventListener('click', async () => {
+    const btn = $('checkPaymentBtn'), status = $('billingStatus');
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    status.textContent = 'Checking with Razorpay…';
+    try {
+      const before = WTCCredits.get();
+      const { pending, entitlement: now } = await WTCCredits.checkPayments();
+      const added = now.credits - before.credits;
+      status.textContent = now.pro && !before.pro ? 'Found your payment. Pro is on.'
+        : added > 0 ? 'Found your payment. ' + added + ' credits added.'
+        : pending ? 'Your payment isn’t confirmed yet. Check again in a few minutes.'
+        : 'No missing payment found. If money left your account, the payment may have failed, and your bank usually returns it. Still stuck? Email support@textingstudio.com.';
+      loadInvoices();
+    } catch (err) {
+      status.textContent = err.message;
+    } finally {
+      btn.disabled = false;
+      btn.removeAttribute('aria-busy');
     }
   });
 

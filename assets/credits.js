@@ -404,13 +404,38 @@
     }));
   }
 
-  async function waitForPro(){
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /* Like refresh(), but a failed request changes nothing. Right after a
+   * payment a dropped connection (coming back from a bank app) must not turn
+   * the studio offline with 0 credits. */
+  async function quietRefresh(){
+    try { return await syncGrants(); } catch (e) { return entitlement; }
+  }
+
+  /* After Razorpay reports a payment: wait until `done(entitlement)`. The
+   * webhook normally delivers it. At the same time our server asks Razorpay
+   * directly, so a late or lost webhook doesn't keep the buyer waiting. */
+  async function settlePurchase(done){
+    let settled = false;
+    (async () => {
+      for (const wait of [0, 4000, 10000]){
+        await sleep(wait);
+        if (settled) return;
+        try { await invokeBilling({ action: 'check' }); } catch (e) { /* the webhook still delivers it */ }
+      }
+    })();
     for (let i = 0; i < 20; i++){
-      const ent = await refresh();
-      if (ent.pro) return ent;
-      await new Promise((r) => setTimeout(r, 1500));
+      if (done(await quietRefresh())) break;
+      await sleep(1500);
     }
-    return entitlement;
+    settled = true;
+  }
+
+  /* "Paid but not showing?" */
+  async function checkPayments(){
+    const { pending } = await invokeBilling({ action: 'check' });
+    return { pending: !!pending, entitlement: await quietRefresh() };
   }
 
   const BILLING_ERRORS = {
@@ -421,6 +446,7 @@
     rate_limited: 'Too many attempts. Wait a few minutes and try again.',
     location_required: 'Choose your country first.',
     bad_location: 'Choose a valid country and state.',
+    check_failed: 'Could not reach Razorpay to check. Try again in a minute.',
   };
 
   async function invokeBilling(body){
@@ -430,13 +456,15 @@
     if (error){
       let code = '';
       try { code = (await error.context.json()).error; } catch (e) {}
-      throw new Error(BILLING_ERRORS[code] || (body.action === 'delete_account' ? 'Could not delete the account. Try again or contact us.' : 'Could not start checkout. Try again.'));
+      throw new Error(BILLING_ERRORS[code] || ({
+        delete_account: 'Could not delete the account. Try again or contact us.',
+        check: 'Could not check your payments. Try again in a minute.',
+      })[body.action] || 'Could not start checkout. Try again.');
     }
     return data;
   }
 
-  /* One-time credit pack. Credits arrive through the Razorpay webhook, so
-   * after payment we poll until the balance goes up. */
+  /* One-time credit pack. */
   // ui.onOpen / ui.onClose let the page hide its own modal dialog while
   // Razorpay's window is up: a modal <dialog> would sit on top of it.
   async function buyCreditPack(ui = {}){
@@ -455,11 +483,7 @@
         theme: { color: '#20BC59' },
         handler: async (resp) => {
           if (ui.onClose) ui.onClose(true);
-          for (let i = 0; i < 20; i++){
-            const ent = await refresh();
-            if (ent.credits > before) break;
-            await new Promise((r) => setTimeout(r, 1500));
-          }
+          await settlePurchase((ent) => ent.credits > before);
           resolve({ status: 'paid', paymentId: (resp && resp.razorpay_payment_id) || null });
         },
         modal: { ondismiss: () => { if (ui.onClose) ui.onClose(false); resolve({ status: 'dismissed', paymentId: null }); } },
@@ -483,7 +507,7 @@
         theme: { color: '#20BC59' },
         handler: async (resp) => {
           if (ui.onClose) ui.onClose(true);
-          await waitForPro();
+          await settlePurchase((ent) => ent.pro);
           resolve({ status: 'paid', paymentId: (resp && resp.razorpay_payment_id) || null });
         },
         modal: { ondismiss: () => { if (ui.onClose) ui.onClose(false); resolve({ status: 'dismissed', paymentId: null }); } },
@@ -549,7 +573,7 @@
     ready, refresh, get: () => entitlement, onChange,
     spendScreenshot, chargeVideo,
     canSignIn, userId, signInWithGoogle, sendMagicLink, signOut,
-    startCheckout, buyCreditPack, cancelPlan, deleteAccount,
+    startCheckout, buyCreditPack, checkPayments, cancelPlan, deleteAccount,
     loadBillingLocation, setBillingLocation, listInvoices, invoiceForPayment,
     client: () => sb,
   };

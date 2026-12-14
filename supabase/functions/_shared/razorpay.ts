@@ -47,7 +47,13 @@ export function planIdFor(currency: string, env: PlanEnv, interval = 'month'): s
 
 // One-time credit pack. Amounts are in the smallest unit (paise / cents); INR
 // includes 18% GST. They must match the prices shown in assets/credits-config.js.
-export const CREDIT_PACK = { credits: 100, amounts: { INR: 9900, USD: 299 } as Record<string, number> };
+// When a price changes, add the old amount to `past`: a buyer may still be
+// paying an order that was opened at the old price.
+export const CREDIT_PACK = {
+  credits: 100,
+  amounts: { INR: 9900, USD: 299 } as Record<string, number>,
+  past: { INR: [], USD: [] } as Record<string, number[]>,
+};
 
 export function packOrderFor(loc: Location, userId: string) {
   const cur = currencyFor(loc);
@@ -58,14 +64,17 @@ export function packOrderFor(loc: Location, userId: string) {
 // order.paid webhook -> credits to grant, only when the paid amount matches
 // the pack price for that currency (the notes alone are not trusted).
 // deno-lint-ignore no-explicit-any
-export function packGrantForEvent(event: any): { orderId: string; userId: string; credits: number } | null {
+export function packGrantForEvent(event: any, prices = CREDIT_PACK): { orderId: string; userId: string; credits: number } | null {
   if (event?.event !== 'order.paid') return null;
   const order = event?.payload?.order?.entity;
   const notes = order?.notes;
   if (!order || notes?.kind !== 'credit_pack' || typeof notes.user_id !== 'string' || !notes.user_id) return null;
   if (typeof order.id !== 'string' || order.status !== 'paid') return null;
-  const expected = CREDIT_PACK.amounts[order.currency];
-  if (!expected || order.amount_paid !== expected) return null;
+  const accepted = [prices.amounts[order.currency], ...(prices.past[order.currency] ?? [])].filter(Boolean);
+  if (!accepted.includes(order.amount_paid)) {
+    console.error('credit pack paid at an unknown price, add it by hand:', order.id, order.amount_paid, order.currency);
+    return null;
+  }
   return { orderId: order.id, userId: notes.user_id, credits: CREDIT_PACK.credits };
 }
 

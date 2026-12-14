@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.117.2';
-import { cancellableStatus, earlierSubscriptionAction, packOrderFor, planIdFor, profileUpdateForEvent, reusableSubscriptionId } from '../_shared/razorpay.ts';
+import { cancellableStatus, earlierSubscriptionAction, packOrderFor, planIdFor, reusableSubscriptionId } from '../_shared/razorpay.ts';
+import { checkPacks, checkSubscription } from '../_shared/check.ts';
 import { corsHeaders } from '../_shared/cors.ts';
 import { cleanLocation, currencyFor, type Location, locationNotes } from '../_shared/gst.ts';
 
@@ -7,8 +8,19 @@ import { cleanLocation, currencyFor, type Location, locationNotes } from '../_sh
 const RATE_LIMIT = 10;
 const RATE_WINDOW_SECONDS = 600;
 
+// Only the tests point this somewhere else.
+const RAZORPAY_API = Deno.env.get('RAZORPAY_API_URL') || 'https://api.razorpay.com/v1';
+
 function razorpayAuth() {
   return 'Basic ' + btoa(`${Deno.env.get('RAZORPAY_KEY_ID')}:${Deno.env.get('RAZORPAY_KEY_SECRET')}`);
+}
+
+// Null for an id Razorpay doesn't know; throws when Razorpay can't answer.
+async function razorpayGet(path: string) {
+  const res = await fetch(`${RAZORPAY_API}/${path}`, { headers: { authorization: razorpayAuth() }, signal: AbortSignal.timeout(8000) });
+  if (res.status === 404 || res.status === 400) return null;
+  if (!res.ok) throw new Error(`razorpay ${path.split('?')[0]} ${res.status}`);
+  return await res.json();
 }
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
@@ -16,7 +28,7 @@ const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE
 });
 
 function cancelNow(subId: string) {
-  return fetch(`https://api.razorpay.com/v1/subscriptions/${subId}/cancel`, {
+  return fetch(`${RAZORPAY_API}/subscriptions/${subId}/cancel`, {
     method: 'POST',
     headers: { authorization: razorpayAuth(), 'content-type': 'application/json' },
     body: JSON.stringify({ cancel_at_cycle_end: 0 }),
@@ -67,14 +79,33 @@ Deno.serve(async (req) => {
   if (body.action === 'pack') {
     if (!loc) return json({ error: 'location_required' }, 400);
     const order = packOrderFor(loc, user.id);
-    const res = await fetch('https://api.razorpay.com/v1/orders', {
+    const res = await fetch(RAZORPAY_API + '/orders', {
       method: 'POST',
       headers: { authorization: razorpayAuth(), 'content-type': 'application/json' },
       body: JSON.stringify(order),
     });
     const created = await res.json();
     if (!res.ok) { console.error('razorpay order failed', created); return json({ error: 'razorpay_error' }, 502); }
+    // Remembered before the buyer can pay, so the payment can always be found.
+    const { error: saveErr } = await admin.rpc('record_pack_checkout', { p_order_id: created.id, p_user: user.id });
+    if (saveErr) { console.error('pack: order not saved', saveErr.message); return json({ error: 'server_error' }, 500); }
     return json({ order_id: created.id, amount: created.amount, currency: created.currency, key_id: Deno.env.get('RAZORPAY_KEY_ID') });
+  }
+
+  // Right after checkout, and from "Paid but not showing?": asks Razorpay what
+  // this customer paid for and gives them anything the webhook hasn't yet.
+  if (body.action === 'check') {
+    const subId = profile?.razorpay_subscription_id;
+    const [sub, packs] = await Promise.allSettled([
+      subId ? checkSubscription(admin, razorpayGet, subId, user.id, Date.now()) : 'none',
+      checkPacks(admin, razorpayGet, user.id, Date.now()),
+    ]);
+    const failed = [sub, packs].filter((r) => r.status === 'rejected');
+    if (failed.length) {
+      console.error('check failed', ...failed.map((r) => String((r as PromiseRejectedResult).reason)));
+      return json({ error: 'check_failed' }, 502);
+    }
+    return json({ ok: true, pending: (sub as PromiseFulfilledResult<string>).value === 'pending' || (packs as PromiseFulfilledResult<boolean>).value });
   }
 
   // Self-serve account deletion. A live subscription is cancelled first (no
@@ -84,7 +115,7 @@ Deno.serve(async (req) => {
     if (body.confirm !== 'DELETE') return json({ error: 'confirm_required' }, 400);
     const subId = profile?.razorpay_subscription_id;
     if (subId) {
-      const res = await fetch(`https://api.razorpay.com/v1/subscriptions/${subId}`, { headers: { authorization: razorpayAuth() } });
+      const res = await fetch(`${RAZORPAY_API}/subscriptions/${subId}`, { headers: { authorization: razorpayAuth() } });
       const sub = res.ok ? await res.json() : null;
       if (sub && cancellableStatus(sub.status)) {
         const cancel = await cancelNow(subId);
@@ -114,7 +145,7 @@ Deno.serve(async (req) => {
     if (!planId) return json({ error: 'plan_unavailable' }, 400);
     const existing = profile?.razorpay_subscription_id;
     if (existing) {
-      const prev = await fetch(`https://api.razorpay.com/v1/subscriptions/${existing}`, { headers: { authorization: razorpayAuth() } });
+      const prev = await fetch(`${RAZORPAY_API}/subscriptions/${existing}`, { headers: { authorization: razorpayAuth() } });
       // Can't tell what it is doing: don't risk charging the customer twice.
       if (!prev.ok && prev.status !== 404 && prev.status !== 400) {
         console.error('create: razorpay lookup failed', prev.status);
@@ -123,22 +154,22 @@ Deno.serve(async (req) => {
       const old = prev.ok ? await prev.json() : null;
       const reuse = reusableSubscriptionId(old, planId, loc);
       if (reuse) return json({ subscription_id: reuse, key_id: Deno.env.get('RAZORPAY_KEY_ID') });
-      const action = earlierSubscriptionAction(old, Date.now());
+      let action = earlierSubscriptionAction(old, Date.now());
       if (action === 'wait') return json({ error: 'payment_processing' }, 409);
       if (action === 'sync') {
-        const change = profileUpdateForEvent({ event: 'subscription.activated', payload: { subscription: { entity: { ...old, notes: { user_id: user.id } } } } }, Date.now())!;
-        const { error } = await admin.rpc('apply_subscription_event', {
-          p_user: user.id, p_subscription: existing, p_active: true, p_until: change.update.pro_until,
-        });
-        if (error) { console.error('create: sync failed', error.message); return json({ error: 'server_error' }, 500); }
-        return json({ error: 'already_pro' }, 409);
+        let state;
+        try { state = await checkSubscription(admin, razorpayGet, existing, user.id, Date.now()); }
+        catch (e) { console.error('create: check failed', String(e)); return json({ error: 'razorpay_error' }, 502); }
+        if (state === 'applied') return json({ error: 'already_pro' }, 409);
+        if (state === 'pending') return json({ error: 'payment_processing' }, 409);
+        action = 'cancel'; // refunded: that plan is over
       }
       if (action === 'cancel') {
         const cancel = await cancelNow(existing);
         if (!cancel.ok) { console.error('create: could not cancel the earlier subscription', await cancel.text()); return json({ error: 'razorpay_error' }, 502); }
       }
     }
-    const res = await fetch('https://api.razorpay.com/v1/subscriptions', {
+    const res = await fetch(RAZORPAY_API + '/subscriptions', {
       method: 'POST',
       headers: { authorization: razorpayAuth(), 'content-type': 'application/json' },
       body: JSON.stringify({ plan_id: planId, total_count: interval === 'year' ? 10 : 120, customer_notify: 1, notes: subscriptionNotes(user.id, interval, loc) }),
@@ -160,7 +191,7 @@ Deno.serve(async (req) => {
     const subId = profile?.razorpay_subscription_id;
     if (!subId) return json({ error: 'no_subscription' }, 404);
     if (profile.cancelled_subscription_id === subId) return json({ ok: true });
-    const res = await fetch(`https://api.razorpay.com/v1/subscriptions/${subId}/cancel`, {
+    const res = await fetch(`${RAZORPAY_API}/subscriptions/${subId}/cancel`, {
       method: 'POST',
       headers: { authorization: razorpayAuth(), 'content-type': 'application/json' },
       body: JSON.stringify({ cancel_at_cycle_end: 1 }),
