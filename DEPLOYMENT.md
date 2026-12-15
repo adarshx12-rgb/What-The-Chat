@@ -155,6 +155,15 @@ on conflict (key) do update set value = excluded.value;
 7. Deploy the site, then push `20261215140000_invoices_private.sql`, which stops
    customers reading invoices through the API.
 
+### Sign-in emails
+
+Sent by Supabase Auth through Resend (Authentication > Emails > SMTP Settings):
+sender `no-reply@send.textingstudio.com`, name `Texting Studio`, host
+`smtp.resend.com`, port `465`, user `resend`, password = a Resend key of its own
+(sending access only). Paste `supabase/templates/sign-in.html` into three
+templates: Confirm signup, Magic Link and Change Email Address. A visitor
+signing in for the first time gets the Change Email one.
+
 Tests: `cd tests && npm install`, then `npm run unit`, `npx playwright test`
 (needs `npx supabase start`), and `npm run integration` (needs
 `npx supabase functions serve --env-file supabase/functions/.env.test`, with
