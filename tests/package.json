@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "unit": "node --test unit/*.test.js",
-    "integration": "node --test integration/*.test.js",
+    "integration": "node --test --test-concurrency=1 integration/*.test.js",
     "e2e": "playwright test"
   },
   "devDependencies": {

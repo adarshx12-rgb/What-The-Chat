@@ -71,20 +71,7 @@ test('a saved location is picked again next time', async ({ page }) => {
   await expect(page.locator('#upgradeBtn')).toBeEnabled();
 });
 
-test('invoices are listed in the account dialog', async ({ page }) => {
-  const userId = await signedInStudio(page);
-  await page.click('#creditsChip');
-  await expect(page.locator('#invoicesSection')).toContainText('No invoices yet.');
-  await page.click('#accountCloseBtn');
-  const no = await issue(userId, 'pay_list_' + Date.now());
-  await page.click('#creditsChip');
-  const link = page.locator('#invoicesSection a', { hasText: 'View' });
-  await expect(page.locator('#invoicesSection')).toContainText(no);
-  await expect(page.locator('#invoicesSection')).toContainText('₹99.00');
-  await expect(link).toHaveAttribute('href', '../invoice.html?no=' + encodeURIComponent(no));
-});
-
-test('after paying, the status links to the new invoice', async ({ page }) => {
+test('after paying, the status says the invoice comes by email', async ({ page }) => {
   await page.route('**/functions/v1/billing', async (route) => {
     const body = JSON.parse(route.request().postData() || '{}');
     if (body.action !== 'pack') return route.continue();
@@ -110,14 +97,16 @@ test('after paying, the status links to the new invoice', async ({ page }) => {
   await expect(page.locator('#accountDialog')).toBeHidden();
 
   const payId = 'pay_e2e_' + Date.now();
-  const no = await issue(userId, payId);
+  await issue(userId, payId);
   const { data: p } = await admin.from('profiles').select('credits').eq('user_id', userId).single();
   await admin.from('profiles').update({ credits: p.credits + 100 }).eq('user_id', userId);
   await page.evaluate((id) => window.__rzp.handler({ razorpay_payment_id: id, razorpay_order_id: 'order_e2e' }), payId);
-  const link = page.locator('#billingStatus a', { hasText: 'View invoice' });
-  await expect(link).toBeVisible();
-  await expect(link).toHaveAttribute('href', '../invoice.html?no=' + encodeURIComponent(no));
-  await expect(page.locator('#billingStatus')).toContainText('Payment done');
+  await expect(page.locator('#billingStatus')).toHaveText('Payment done. Credits added. Your invoice will be emailed to you.');
+  await expect(page.locator('#billingStatus a')).toHaveCount(0);
+  await expect(page.locator('#accountDialog')).not.toContainText('View');
+  // Not readable through the API either: the invoice carries the seller's address.
+  const read = await page.evaluate(() => WTCCredits.client().from('invoices').select('seller_address').then((r) => r.error && r.error.code));
+  expect(read).toBe('42501');
 });
 
 test('the country box finds a place by typing', async ({ page }) => {

@@ -18,7 +18,6 @@ const FILES = [
   'terms-and-conditions.html',
   'refund-policy.html',
   'shipping-policy.html',
-  'invoice.html', // noindex, not in the sitemap
   '404.html',
   '500.html',
   'robots.txt',

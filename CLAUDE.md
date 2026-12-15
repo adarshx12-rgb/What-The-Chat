@@ -396,7 +396,7 @@ Spec `docs/superpowers/specs/2026-12-09-gst-invoices-design.md`, plan `docs/supe
 - **Tax rules** (`supabase/functions/_shared/gst.ts`, `taxSplit()`): the amount paid includes GST; taxable = round(total / 1.18). INR → domestic, split by the buyer's state: seller state 35 (Andaman and Nicobar) → CGST + UTGST, other states → IGST. USD on an international card → export under LUT, no tax, place of supply 96. USD on an Indian or unknown card → domestic, on Razorpay's INR value.
 - **Buyer location** (Dec 13 2026, replaced the ₹/$ switch in the account dialog): one location decides the currency and is printed on the invoice. Country, plus a GST state for India: type-to-search boxes (`makeCombo()`: `#billingCountryInput` / `#billingStateInput`, with other names such as "uk" or "orissa" in `COUNTRY_ALIASES` / `STATE_ALIASES`; the hidden `#billingCountrySelect` / `#billingStateSelect` hold the value); India = INR, anywhere else = USD. Saved as `profiles.billing_country` / `billing_state` through the billing action `set_location` (otherwise `location_required`). The server takes the currency from the saved location, never from the request, so checkout stays off until the save succeeds. The card still decides the tax. **Never ask for device location** (creator: people refuse it); only an Indian time zone preselects India. The homepage pricing ₹/$ switch is display only. The location is written into the Razorpay order/subscription notes, and invoices read it from there, so a later change never rewrites old invoices. Invoices store `buyer_country`. `invoice.html` prints the place of supply as just "India" when it is the seller's own state (creator's request); other states keep name and code, which GST rules require for inter-state sales. The stored code is unchanged. State and country lists in `assets/gst-states.js` + `gst.ts` (unit tests keep them equal).
 - **Invoices:** `public.invoices` (migration `20261209120000_gst_invoices.sql`): owner-read RLS, no client writes, an immutability trigger (only the account-deletion `user_id → null` passes), seller details copied into each row. `issue_invoice(jsonb)` is called by the webhook for `order.paid` and `subscription.charged` (`_shared/invoice.ts`), idempotent per payment id, numbered `TS/<FY>/<6 digits>` per IST financial year; credit notes `CN/…` via `issue_credit_note()` by hand. Seller name/address/GSTIN/SAC/LUT live only in `private.app_settings` (fake values in `seed.sql`), never in git.
-- **Customer side:** Invoices list in the account dialog, "Payment done. … View invoice" after checkout (polls for the webhook's invoice), printable `invoice.html?no=…` (noindex, in the build allowlist, not the sitemap). No email yet (needs Resend) and no customer GSTIN field (creator's decision).
+- **(Superseded Dec 15 2026, see "Invoices by email" below.)** Customer side: Invoices list in the account dialog, "Payment done. … View invoice" after checkout (polls for the webhook's invoice), printable `invoice.html?no=…` (noindex, in the build allowlist, not the sitemap). No email yet (needs Resend) and no customer GSTIN field (creator's decision).
 - `supabase/snippets/gst-report.sql`: monthly GSTR-1 / 3B figures.
 - **Test infra:** the e2e fixture now marks the first-run tour done (it blocked every studio test). Five e2e tests were already failing before this work (homepage "signed-in session shows Account", four in `watermark-recording.spec.js`); not fixed here.
 
@@ -491,6 +491,16 @@ Spec `docs/superpowers/specs/2026-12-09-gst-invoices-design.md`, plan `docs/supe
 - **When changing the credit pack price, add the old amount to `CREDIT_PACK.past`** in `_shared/razorpay.ts`.
 - Not built yet: an hourly job that finds missed payments without the customer asking, and alerts to the owner.
 - Tests: `_shared/check.test.ts`, `payment_check.test.sql`, `tests/integration/payment-check.test.js` (a stand-in Razorpay on port 18099, see `RAZORPAY_API_URL`), `tests/e2e/payment-check.spec.js` (no Docker).
+
+## Invoices by email (December 15 2026)
+
+Spec `docs/superpowers/specs/2026-12-15-invoice-email-design.md`, setup in `DEPLOYMENT.md` > Invoice emails.
+
+- **Creator's decision:** invoices carry their address, so the website never shows them. No invoice list, link or page, and customers can't read `public.invoices`. Don't add them back.
+- A trigger queues each new invoice or credit note in `private.invoice_emails`; a one-minute cron job calls the `invoice-email` function, which sends the PDF through Resend. The payment code knows nothing about email.
+- A retry must send exactly the same content (Resend's idempotency key is `<invoice no>/<round>`), so the PDF has no random or current-time parts. `requeue_invoice_email()` starts a new round.
+- **The PDF uses built-in Helvetica and a drawn ₹ shape.** Embedding a font (fontkit) went over Supabase's 2 s processor limit and killed the function. Don't embed fonts there.
+- The email text never mentions the address (tested).
 
 ## Export panel order (December 14 2026)
 

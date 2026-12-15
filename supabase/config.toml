@@ -419,3 +419,6 @@ enabled = true
 
 [functions.razorpay-webhook]
 verify_jwt = false
+
+[functions.invoice-email]
+verify_jwt = false

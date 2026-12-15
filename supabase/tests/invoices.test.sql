@@ -1,8 +1,8 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(27);
+select plan(26);
 
-select policies_are('public', 'invoices', array['read own invoices'], 'invoices has only the owner-read policy');
+select policies_are('public', 'invoices', array[]::text[], 'invoices has no client policy');
 select has_column('public', 'profiles', 'billing_state', 'profiles stores the buyer state');
 select has_column('public', 'profiles', 'billing_country', 'profiles stores the buyer country');
 
@@ -13,7 +13,7 @@ insert into private.app_settings (key, value) values
   ('seller_legal_name', 'Test Seller'), ('seller_trade_name', 'Texting Studio'), ('seller_address', 'Test address'),
   ('seller_state_code', '35'), ('seller_gstin', '35AAAAA0000A1Z5'), ('sac_code', '998314'), ('lut_arn', 'AD350000000000X');
 -- Start from an empty table even if earlier local runs left invoices (rolled back below).
-truncate public.invoices;
+truncate public.invoices cascade;
 delete from private.invoice_counters;
 
 insert into auth.users (id, email) values
@@ -66,14 +66,12 @@ delete from private.app_settings where key = 'lut_arn';
 select throws_ok($$ select pg_temp.inv('pay_7', now(), 'export') $$, 'P0001', 'seller_settings_missing', 'no LUT, no export invoice');
 select lives_ok($$ select pg_temp.inv('pay_8', now()) $$, 'domestic invoices do not need the LUT');
 
--- Customers read only their own invoices and can't call the numbering function.
+-- Customers get invoices by email: they can't read the table or number invoices.
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000001","role":"authenticated","is_anonymous":false}', true);
-select ok((select count(*) from public.invoices) >= 4, 'buyer A sees their invoices');
+select throws_ok('select * from public.invoices', '42501', null, 'customers cannot read invoices');
 select throws_ok($$ select pg_temp.inv('pay_9', now()) $$, '42501', null, 'clients cannot issue invoices');
 select throws_ok($$ select public.issue_credit_note('TS/2627/000001', 'x') $$, '42501', null, 'clients cannot issue credit notes');
-select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-0000-0000-0000-000000000002","role":"authenticated","is_anonymous":false}', true);
-select is((select count(*)::int from public.invoices), 0, 'buyer B sees none of A''s invoices');
 reset role;
 
 -- Account deletion keeps the invoices.

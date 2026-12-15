@@ -83,8 +83,8 @@ Razorpay setup for billing:
 
 Every Razorpay payment (credit pack, first Pro charge, each renewal) gets a GST
 invoice from the webhook (`public.issue_invoice`, numbered `TS/2627/000001`,
-one gapless series per financial year). Customers see them in the studio's
-credits menu and open them at `invoice.html?no=…`.
+one gapless series per financial year). Customers get them by
+email as a PDF; the website never shows them (see Invoice emails below).
 
 **Before live keys**, type the seller details into the live database in the
 Supabase SQL editor (never commit them; the webhook refuses to invoice, and
@@ -123,10 +123,44 @@ Changing a setting never alters invoices already issued.
   credit note; do those by hand.
 - Optional secret `ALLOWED_ORIGINS` adds extra CORS origins for the billing function.
 
+### Invoice emails
+
+A trigger queues every new invoice and credit note in `private.invoice_emails`.
+Each minute the cron job `wtc-invoice-emails` calls the `invoice-email` function
+if something is waiting; it sends the PDF through Resend. Failures are retried
+for about 24 hours and never affect payments. To send one again or list
+failures: `supabase/snippets/invoice-email.sql`.
+
+Setup, in this order:
+
+1. Resend: add the domain `send.textingstudio.com`, copy its DNS records into
+   Cloudflare (DNS only, not proxied) and wait for "Verified". Create an API key
+   with sending access only.
+2. Supabase > Edge Functions > Secrets: `RESEND_API_KEY`, and
+   `INVOICE_EMAIL_SECRET` (a long random text). Never set `RESEND_API_URL` live.
+3. `npx supabase functions deploy invoice-email`.
+4. Push the migration `20261215130000_invoice_email.sql` only (keep
+   `20261215140000_invoices_private.sql` out of the folder during this push).
+5. SQL editor, with the same secret as in step 2:
+
+```sql
+insert into private.app_settings (key, value) values
+  ('invoice_email_url', 'https://<project-ref>.supabase.co/functions/v1/invoice-email'),
+  ('invoice_email_secret', '<INVOICE_EMAIL_SECRET>')
+on conflict (key) do update set value = excluded.value;
+```
+
+6. Test: `select public.requeue_invoice_email('<number of your own test invoice>');`
+   and check the inbox.
+7. Deploy the site, then push `20261215140000_invoices_private.sql`, which stops
+   customers reading invoices through the API.
+
 Tests: `cd tests && npm install`, then `npm run unit`, `npx playwright test`
 (needs `npx supabase start`), and `npm run integration` (needs
 `npx supabase functions serve --env-file supabase/functions/.env.test`, with
-`RAZORPAY_API_URL=http://host.docker.internal:18099` in that file; never set it on the live project).
+`RAZORPAY_API_URL=http://host.docker.internal:18099`, `RESEND_API_URL=http://host.docker.internal:18098`,
+`RESEND_API_KEY=re_local` and `INVOICE_EMAIL_SECRET=local_invoice_secret` in that file; never set the two
+URLs on the live project). Edge Function unit tests: `deno test --node-modules-dir=none supabase/functions/_shared/`.
 
 The admin list (`private.admin_emails`) is filled by hand in the Supabase SQL
 editor and never committed. Local tests serve the site on port 8090 (8080 is

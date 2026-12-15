@@ -875,16 +875,6 @@
   #billingStateRow{margin-bottom:12px;}
   .paidCheckBtn{align-self:flex-start;min-height:32px;padding:4px 0;border:0;background:none;box-shadow:none;color:inherit;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px;}
   .paidCheckBtn:hover:not(:disabled){background:none;text-decoration-thickness:2px;}
-  .invoicesBlock{display:flex;flex-direction:column;gap:6px;margin-top:12px;}
-  .invoicesBlock h3{margin:0;font-size:14px;}
-  .invoicesBlock .helperText{margin:0;}
-  .invoiceList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;max-height:180px;overflow:auto;}
-  .invoiceList li{display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;align-items:center;padding:6px 0;border-top:1px solid var(--studio-border);font-size:13px;}
-  .invoiceList li:first-child{border-top:0;}
-  .invoiceList .invNo{font-family:var(--studio-mono);}
-  .invoiceList .invMeta{grid-column:1;color:var(--studio-text-secondary);font-size:12px;}
-  .invoiceList .invAmount{grid-row:1 / span 2;grid-column:2;font-variant-numeric:tabular-nums;}
-  .invoiceList a{grid-row:1 / span 2;grid-column:3;color:inherit;font-weight:600;}
   .dangerZone{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--studio-border);}
   .dangerZone .helperText{margin:0;}
   .btnDanger{color:#e5484d;}
@@ -1232,11 +1222,6 @@
         <p class="helperText" id="billingStatus" aria-live="polite"></p>
         <button type="button" class="paidCheckBtn" id="checkPaymentBtn">Paid but not showing?</button>
       </div>
-      <section class="invoicesBlock" id="invoicesSection" aria-labelledby="invoicesTitle">
-        <h3 id="invoicesTitle">Invoices</h3>
-        <ul class="invoiceList" id="invoiceList"></ul>
-        <p class="helperText" id="invoicesEmpty">No invoices yet.</p>
-      </section>
       <button type="button" class="btnBlock" id="signOutBtn">Sign out</button>
       <div class="dangerZone">
         <p class="helperText">Deleting your account removes your email, credits and history, and cancels Pro with no further charges. Projects stay in this browser. Invoices are kept for as long as tax law requires.</p>
@@ -5663,7 +5648,7 @@ function openAccountDialog(){
   loadBillingExtras();
 }
 
-/* The buyer's location and their invoices, both loaded when the account
+/* The buyer's location, loaded when the account
  * dialog opens or the signed-in account changes. The location picks the
  * currency (India = INR, else USD). Checkout stays off until it's saved,
  * because the server prices from the saved one. Never ask the device for its
@@ -5833,46 +5818,6 @@ function fillLocationOptions(){
   });
 }
 
-function formatMoney(minor, currency){
-  const n = minor / 100;
-  return currency === 'INR'
-    ? '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    : '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function invoiceHref(no){ return '../invoice.html?no=' + encodeURIComponent(no); }
-
-function renderInvoices(rows){
-  const list = $('invoiceList');
-  list.replaceChildren(...rows.map((r) => {
-    const li = document.createElement('li');
-    const no = document.createElement('span');
-    no.className = 'invNo';
-    no.textContent = r.invoice_no;
-    const meta = document.createElement('span');
-    meta.className = 'invMeta';
-    meta.textContent = (r.kind === 'credit_note' ? 'Credit note · ' : '')
-      + new Date(r.issued_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-    const amount = document.createElement('span');
-    amount.className = 'invAmount';
-    amount.textContent = formatMoney(r.total_minor, r.currency);
-    const a = document.createElement('a');
-    a.href = invoiceHref(r.invoice_no);
-    a.target = '_blank';
-    a.rel = 'noopener';
-    a.textContent = 'View';
-    a.setAttribute('aria-label', 'View ' + r.invoice_no);
-    li.append(no, amount, a, meta);
-    return li;
-  }));
-  $('invoicesEmpty').hidden = rows.length > 0;
-}
-
-async function loadInvoices(){
-  try { renderInvoices(await WTCCredits.listInvoices()); }
-  catch (e) { $('invoicesEmpty').textContent = e.message; $('invoicesEmpty').hidden = false; }
-}
-
 async function loadBillingExtras(){
   const ent = WTCCredits.get();
   if (!ent || ent.offline || ent.isAnonymous) return;
@@ -5886,7 +5831,6 @@ async function loadBillingExtras(){
     billingLocSaved = !!saved;
   }
   renderPlan(WTCCredits.get());
-  loadInvoices();
 }
 
 function syncBillingButtons(){
@@ -5894,25 +5838,8 @@ function syncBillingButtons(){
   $('packBtn').disabled = !billingLocSaved;
 }
 
-/* After Razorpay reports a payment, the webhook issues the invoice a moment
- * later: wait for it, then link it. */
-async function showPaidStatus(paymentId, message){
-  const status = $('billingStatus');
-  status.textContent = 'Payment done. ' + message + ' Your invoice will appear under Invoices in a minute.';
-  for (let i = 0; paymentId && i < 20; i++){
-    const no = await WTCCredits.invoiceForPayment(paymentId);
-    if (no){
-      const a = document.createElement('a');
-      a.href = invoiceHref(no);
-      a.target = '_blank';
-      a.rel = 'noopener';
-      a.textContent = 'View invoice';
-      status.replaceChildren(document.createTextNode('Payment done. ' + message + ' '), a);
-      loadInvoices();
-      return;
-    }
-    await new Promise((r) => setTimeout(r, 1500));
-  }
+function showPaidStatus(message){
+  $('billingStatus').textContent = 'Payment done. ' + message + ' Your invoice will be emailed to you.';
 }
 
 let billingInterval = 'month';
@@ -6060,7 +5987,6 @@ function renderAccount(ent){
     billingLocTurn++;
     billingLoc = defaultBillingLoc();
     billingLocSaved = false;
-    renderInvoices([]);
   } else if (signedIn && $('accountDialog').open && billingExtrasFor !== (ent.email || true)) {
     loadBillingExtras();
   }
@@ -6151,7 +6077,7 @@ function wireAccountUI(){
       const before = WTCCredits.get().credits;
       const result = await WTCCredits.buyCreditPack(checkoutUi);
       if (result.status === 'paid'){
-        showPaidStatus(result.paymentId, WTCCredits.get().credits > before ? 'Credits added.' : 'Credits arrive within a few minutes. If they don’t, use “Paid but not showing?”.');
+        showPaidStatus(WTCCredits.get().credits > before ? 'Credits added.' : 'Credits arrive within a few minutes. If they don’t, use “Paid but not showing?”.');
       } else $('billingStatus').textContent = '';
     } catch (err) {
       $('billingStatus').textContent = err.message;
@@ -6169,7 +6095,7 @@ function wireAccountUI(){
     try {
       const result = await WTCCredits.startCheckout(billingInterval, checkoutUi);
       if (result.status === 'paid'){
-        showPaidStatus(result.paymentId, WTCCredits.get().pro ? 'Welcome to Pro.' : 'Pro turns on within a few minutes. If it doesn’t, use “Paid but not showing?”.');
+        showPaidStatus(WTCCredits.get().pro ? 'Welcome to Pro.' : 'Pro turns on within a few minutes. If it doesn’t, use “Paid but not showing?”.');
       } else $('billingStatus').textContent = '';
     } catch (err) {
       $('billingStatus').textContent = err.message;
@@ -6192,7 +6118,6 @@ function wireAccountUI(){
         : added > 0 ? 'Found your payment. ' + added + ' credits added.'
         : pending ? 'Your payment isn’t confirmed yet. Check again in a few minutes.'
         : 'No missing payment found. If money left your account, the payment may have failed, and your bank usually returns it. Still stuck? Email support@textingstudio.com.';
-      loadInvoices();
     } catch (err) {
       status.textContent = err.message;
     } finally {

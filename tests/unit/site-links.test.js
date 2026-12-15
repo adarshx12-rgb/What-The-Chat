@@ -24,6 +24,14 @@ test('privacy policy names the new processors', () => {
   const html = read('privacy-policy.html');
   assert.match(html, /Supabase/);
   assert.match(html, /Razorpay/);
+  assert.match(html, /Resend/);
+});
+
+test('invoices are emailed, never shown on the site', () => {
+  assert.equal(fs.existsSync(path.join(root, 'invoice.html')), false);
+  for (const f of ['app/index.html', 'assets/credits.js', 'index.html', 'scripts/build-site.mjs']){
+    assert.doesNotMatch(read(f), /invoice\.html|from\('invoices'\)/, f);
+  }
 });
 
 test('contact page uses the real support address', () => {

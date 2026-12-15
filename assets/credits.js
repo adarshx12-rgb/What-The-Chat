@@ -531,25 +531,6 @@
     catch (e) { throw new Error('Could not save your location. Choose it again.'); }
   }
 
-  /* Invoices are issued by the Razorpay webhook; Row Level Security returns
-   * only the signed-in buyer's own. */
-  async function listInvoices(){
-    await ready();
-    if (!sb || !(await userId())) return [];
-    const { data, error } = await sb.from('invoices')
-      .select('invoice_no, issued_at, total_minor, currency, kind')
-      .order('issued_at', { ascending: false }).order('id', { ascending: false }).limit(50);
-    if (error) throw new Error('Could not load invoices.');
-    return data || [];
-  }
-
-  async function invoiceForPayment(paymentId){
-    await ready();
-    if (!sb || !paymentId) return null;
-    const { data } = await sb.from('invoices').select('invoice_no').eq('razorpay_payment_id', paymentId).maybeSingle();
-    return (data && data.invoice_no) || null;
-  }
-
   async function cancelPlan(){
     await ready();
     const { error } = await sb.functions.invoke('billing', { body: { action: 'cancel' } });
@@ -574,7 +555,7 @@
     spendScreenshot, chargeVideo,
     canSignIn, userId, signInWithGoogle, sendMagicLink, signOut,
     startCheckout, buyCreditPack, checkPayments, cancelPlan, deleteAccount,
-    loadBillingLocation, setBillingLocation, listInvoices, invoiceForPayment,
+    loadBillingLocation, setBillingLocation,
     client: () => sb,
   };
 })();
