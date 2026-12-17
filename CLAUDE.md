@@ -505,3 +505,10 @@ Spec `docs/superpowers/specs/2026-12-15-invoice-email-design.md`, setup in `DEPL
 ## Export panel order (December 14 2026)
 
 - Creator’s order: watermark note (`#previewWmNote`), Screenshot, Playback, Export & recording, Project backup last. The note changes when credits are 0, because exports really are watermarked then.
+
+## Search Console 404 pass (December 17 2026)
+
+- The live site already had a working `404.html` with a real 404 status; a "Not found (404)" notice is about one specific address, shown in Search Console's example list.
+- `scripts/build-site.mjs` (`withCleanLinks()`) rewrites `<a>` links in `dist/` to their final addresses (`about.html` to `/about`, `app/index.html` to `/app/`), because Pages redirects `.html`. Source links keep `.html` for `file://`. **JS that selects links by href must match both forms** (see the studio chooser in `index.html`).
+- Added `favicon.ico`, `apple-touch-icon.png`, `_redirects` (short addresses such as `/terms`), a hidden studio `<h1>` and `Disallow: /cdn-cgi/`. Update a page's `lastmod` in `sitemap.xml` when its content changes.
+- Test: `tests/unit/seo-build.test.js` builds `dist/` and fails on broken or redirected internal links.

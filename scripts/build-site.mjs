@@ -23,8 +23,11 @@ const FILES = [
   'robots.txt',
   'llms.txt',
   'favicon.svg',
+  'favicon.ico',
+  'apple-touch-icon.png',
   'sitemap.xml',
   '_headers',
+  '_redirects',
   '.well-known/security.txt',
   'app/index.html',
   'assets/site.css',
@@ -75,6 +78,19 @@ function withCsp(html, file){
   return `${html.slice(0, end)}\n<meta http-equiv="Content-Security-Policy" content="${csp}">${html.slice(end)}`;
 }
 
+// Cloudflare Pages redirects /about.html to /about. The source links keep
+// .html so the pages work under file://; the published links go straight to
+// the final address, so visitors and search engines never hit a redirect.
+function withCleanLinks(html, file){
+  const base = 'https://site.invalid/' + file;
+  return html.replace(/(<a\s[^>]*?href=")([^"#][^"]*)(")/g, (all, before, href, after) => {
+    const url = new URL(href, base);
+    if (url.origin !== 'https://site.invalid' || !url.pathname.endsWith('.html')) return all;
+    const path = url.pathname.replace(/(^|\/)index\.html$/, '$1').replace(/\.html$/, '');
+    return before + path + url.search + url.hash + after;
+  });
+}
+
 rmSync(out, { recursive: true, force: true });
 let total = 0;
 for (const f of FILES){
@@ -83,7 +99,7 @@ for (const f of FILES){
   const size = statSync(src).size;
   if (size > MAX_BYTES) throw new Error(f + ' is over the 25 MB Cloudflare Pages limit');
   mkdirSync(dirname(join(out, f)), { recursive: true });
-  if (f.endsWith('.html')) writeFileSync(join(out, f), withCsp(readFileSync(src, 'utf8'), f));
+  if (f.endsWith('.html')) writeFileSync(join(out, f), withCsp(withCleanLinks(readFileSync(src, 'utf8'), f), f));
   else cpSync(src, join(out, f));
   total += size;
 }

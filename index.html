@@ -73,7 +73,7 @@
         "@id": "https://textingstudio.com/#app"
       },
       "primaryImageOfPage": "https://textingstudio.com/assets/app-preview.jpg",
-      "dateModified": "2026-12-11"
+      "dateModified": "2026-12-14"
     },
     {
       "@type": "WebApplication",
@@ -1401,7 +1401,8 @@
   // which one to open, or start a new one, instead of dropping straight into
   // the last chat. With none (a first visit), go straight in. Sign-in and
   // billing links (?signin=1) are left alone, and so are new-tab clicks.
-  document.querySelectorAll('a[href="app/index.html"]').forEach(function(a){
+  // The published copy has the links as /app/ (scripts/build-site.mjs).
+  document.querySelectorAll('a[href="app/index.html"], a[href="/app/"]').forEach(function(a){
     a.addEventListener('click', function(e){
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
