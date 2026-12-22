@@ -24,6 +24,7 @@ const FILES = [
   'llms.txt',
   'favicon.svg',
   'favicon.ico',
+  'favicon-192.png',
   'apple-touch-icon.png',
   'sitemap.xml',
   '_headers',
@@ -47,6 +48,8 @@ const FILES = [
   'assets/credits.js',
   'assets/gst-states.js',
   'assets/app-preview.jpg',
+  'assets/share-banner.jpg',
+  'assets/search-thumb.jpg',
   // Font licences (the fonts are embedded in the pages).
   'assets/Inter-LICENSE.txt',
   'assets/Roboto-LICENSE.txt',

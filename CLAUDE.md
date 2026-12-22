@@ -519,3 +519,10 @@ Spec `docs/superpowers/specs/2026-12-15-invoice-email-design.md`, setup in `DEPL
 - **Fonts are self-hosted:** `assets/fonts.css` + `assets/fonts/` (Inter Tight, IBM Plex Mono; latin and latin-ext, which holds ₹). Never link Google Fonts again: it sends visitors' IP addresses to Google. The CSP no longer allows it and a unit test fails on it. This replaces the older Google Fonts notes above.
 - **Privacy policy names Cloudflare Web Analytics** (Cloudflare adds it to live pages for real browsers; `curl` doesn't show it). Update the policy if analytics changes. Minimum age is 13 (terms and privacy policy).
 - Before any marketing email: add an unsubscribe link and a postal address. No session replay tools.
+
+## Icons and share banner (December 22 2026)
+
+- `node scripts/make-brand-images.cjs` makes `favicon.ico`, `favicon-192.png`, `apple-touch-icon.png` (all from `favicon.svg`), `assets/share-banner.jpg` (1200x630, og/twitter image), `assets/search-thumb.jpg` (square, JSON-LD `primaryImageOfPage`, for the small picture in search results) and `assets/app-preview.jpg` (studio screenshot, only used as the JSON-LD `screenshot`). Run it again when the brand or the studio's look changes. This replaces the older favicon and app-preview notes; `app-preview.webp` is old and unused.
+- Every page links the ICO, the PNG and the Apple icon. **Never link the SVG as an icon:** Google Search does not read SVG favicons. A unit test checks this and the banner.
+- **Never use the class `text-base` on the homepage:** the theme has a colour called `base`, so it paints text in the pale page colour (it made the main buttons unreadable).
+- The closed Projects drawer is `inert`, so Tab skips it.

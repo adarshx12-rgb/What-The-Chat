@@ -18,20 +18,22 @@
 <meta property="og:locale:alternate" content="en_IN">
 <meta property="og:title" content="WhatsApp Chat Generator: Free Online Tool | Texting Studio">
 <meta property="og:description" content="Free WhatsApp chat generator. Write a scripted WhatsApp chat in Android or iOS style, save a WhatsApp chat screenshot, or record a 1080×1920 video.">
-<meta property="og:image" content="https://textingstudio.com/assets/app-preview.jpg">
-<meta property="og:image:secure_url" content="https://textingstudio.com/assets/app-preview.jpg">
+<meta property="og:image" content="https://textingstudio.com/assets/share-banner.jpg">
+<meta property="og:image:secure_url" content="https://textingstudio.com/assets/share-banner.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="750">
-<meta property="og:image:alt" content="WhatsApp chat generator with a message editor, live phone preview and recording controls">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Texting Studio, a WhatsApp chat generator: a scripted chat on a phone beside the words Turn scripted chats into videos">
 
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="WhatsApp Chat Generator: Free Online Tool | Texting Studio">
 <meta name="twitter:description" content="Free WhatsApp chat generator. Write a scripted WhatsApp chat in Android or iOS style, save a WhatsApp chat screenshot, or record a 1080×1920 video.">
-<meta name="twitter:image" content="https://textingstudio.com/assets/app-preview.jpg">
-<meta name="twitter:image:alt" content="WhatsApp chat generator with a message editor, live phone preview and recording controls">
+<meta name="twitter:image" content="https://textingstudio.com/assets/share-banner.jpg">
+<meta name="twitter:image:alt" content="Texting Studio, a WhatsApp chat generator: a scripted chat on a phone beside the words Turn scripted chats into videos">
 
-<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="192x192" href="favicon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 
 <script type="application/ld+json">
 {
@@ -43,6 +45,7 @@
       "name": "Texting Studio",
       "legalName": "OneBorne Creations",
       "url": "https://textingstudio.com/",
+      "logo": "https://textingstudio.com/favicon-192.png",
       "email": "support@textingstudio.com",
       "address": {
         "@type": "PostalAddress",
@@ -72,7 +75,7 @@
       "about": {
         "@id": "https://textingstudio.com/#app"
       },
-      "primaryImageOfPage": "https://textingstudio.com/assets/app-preview.jpg",
+      "primaryImageOfPage": "https://textingstudio.com/assets/search-thumb.jpg",
       "dateModified": "2026-12-22"
     },
     {
@@ -81,7 +84,7 @@
       "name": "Texting Studio",
       "url": "https://textingstudio.com/",
       "description": "Free WhatsApp chat generator. Write a scripted WhatsApp chat in Android or iOS style, save a WhatsApp chat screenshot, or record a 1080x1920 video.",
-      "image": "https://textingstudio.com/assets/app-preview.jpg",
+      "image": ["https://textingstudio.com/assets/search-thumb.jpg", "https://textingstudio.com/assets/share-banner.jpg"],
       "applicationCategory": "MultimediaApplication",
       "operatingSystem": "Any (runs in a web browser)",
       "offers": [
@@ -356,7 +359,7 @@
   </div>
 </dialog>
 
-<aside id="projectsDrawer" class="projects-drawer" aria-label="Projects" aria-hidden="true">
+<aside id="projectsDrawer" class="projects-drawer" aria-label="Projects" aria-hidden="true" inert>
   <div class="win-bar !py-3 !px-5">
     <h2 class="text-sm font-medium tracking-normal">projects/</h2>
     <button id="closeProjectsDrawerBtn" type="button" class="grid h-8 w-8 place-items-center text-sky hover:text-accent" aria-label="Close projects panel">
@@ -411,7 +414,7 @@
       </p>
 
       <div class="hero-in mt-10 flex flex-col items-center justify-center gap-6 sm:flex-row sm:gap-10" style="--d:.2s">
-        <a href="app/index.html" class="btn btn-primary h-12 px-7 text-base">
+        <a href="app/index.html" class="btn btn-primary h-12 px-7">
           Get Started
           <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="#i-arrow-right"/></svg>
         </a>
@@ -588,7 +591,7 @@
         <h2 id="use-cases-heading" class="display display-md text-ink">
           Built for scripted, short-form storytelling.
         </h2>
-        <p class="mt-6 max-w-md text-base leading-relaxed text-muted">
+        <p class="mt-6 max-w-md leading-relaxed text-muted">
           Anywhere a conversation tells the story better than a narrator reading it aloud.
         </p>
       </div>
@@ -622,7 +625,7 @@
         <h2 id="recording-heading" class="display display-md text-ink">
           Recorded from the canvas, not your screen.
         </h2>
-        <p class="mt-6 text-base leading-relaxed text-muted">
+        <p class="mt-6 leading-relaxed text-muted">
           The phone preview is drawn frame-by-frame onto a canvas element, which is captured directly
           with <code translate="no" class="bg-night px-1.5 py-0.5 font-mono text-[0.85em] text-sky">canvas.captureStream()</code>.
           Your screen or browser tab is never captured.
@@ -682,22 +685,22 @@
       </div>
 
       <div class="max-w-3xl reveal" data-reveal>
-        <p class="text-base leading-relaxed text-muted lg:text-lg">
+        <p class="leading-relaxed text-muted lg:text-lg">
           A WhatsApp chat generator is a tool that lets you build a realistic-looking chat conversation, without ever sending a real message, so you can turn a script into a chat story video. Texting Studio is exactly that: a browser-based WhatsApp chat maker built for creators who write scripted conversations for short-form video and need a clean way to record them. Instead of screenshotting a real chat app or piecing frames together in a video editor, you type each message into the sidebar, choose who it is from, set the time and delivery ticks, and watch it appear in a live, accurate phone preview. When the conversation looks right, you press record and export a finished vertical video, all in one tool, all in the browser, free to start with no signup needed.
         </p>
 
         <h3 class="mt-12 border-t-[1.5px] border-night pt-6 text-2xl font-medium tracking-tight text-ink">A WhatsApp Chat Generator Built for Realism</h3>
-        <p class="mt-4 text-base leading-relaxed text-muted">
+        <p class="mt-4 leading-relaxed text-muted">
           Most chat generator websites stop at a single static image, one screenshot-style export that you then have to animate yourself. This one is different. Every message is revealed on your own schedule, one Send click at a time, so the pacing &mdash; a pause before a reply, a typing indicator that lingers, a message that gets deleted mid-conversation &mdash; is entirely yours to control. The chat itself is fully customizable: contact name, avatar, online or &ldquo;last seen&rdquo; status, wallpaper, and bubble colors for both sides of the conversation. Wallpapers can be the default doodle pattern, a custom image, a solid color, or a gradient, so no two videos have to look the same. A platform toggle switches between genuinely different Android and iOS conventions &mdash; status bar, header, bubble shape, and font all change together, not just a color swap &mdash; so the output matches whichever platform your story is supposed to be happening on.
         </p>
 
         <h3 class="mt-12 border-t-[1.5px] border-night pt-6 text-2xl font-medium tracking-tight text-ink">From Chat Generator to Finished Video</h3>
-        <p class="mt-4 text-base leading-relaxed text-muted">
+        <p class="mt-4 leading-relaxed text-muted">
           What sets this WhatsApp chat maker apart is that it does not stop at the chat. Once your conversation is built and previewed, the same tool records it directly as a video, a fixed 1080&nbsp;&times;&nbsp;1920 vertical file, ready for TikTok, Shorts, or Reels. Need a still instead? Save a WhatsApp chat screenshot of the current frame as a 1080&nbsp;&times;&nbsp;1920 PNG or JPG for thumbnails or posts. Recording is captured straight from a canvas element rather than your screen or browser tab, so the operating system&rsquo;s mouse cursor can never end up in the footage, and only the phone preview itself is ever part of the frame. You can pause and resume a recording without starting a new file, watch the recording state and timer update live, and save the finished video as an MP4 that opens cleanly in any editor.
         </p>
 
         <h3 class="mt-12 border-t-[1.5px] border-night pt-6 text-2xl font-medium tracking-tight text-ink">Who Uses This WhatsApp Chat Generator</h3>
-        <p class="mt-4 text-base leading-relaxed text-muted">
+        <p class="mt-4 leading-relaxed text-muted">
           Creators reach for a WhatsApp chat maker like this one for scripted storytelling that plays better as a conversation than as narration: horror and mystery stories told message by message, fictional dialogue-driven shorts, social clips built around a text exchange, a script or storyboard walked through in chat form before it is fully produced, or a mock conversation used to illustrate a point in an explainer video. Because everything is written and adapted rather than copied from a real conversation, the result is an original piece of content, not a screenshot of someone else&rsquo;s chat.
         </p>
 
@@ -717,7 +720,7 @@
         <div>
           <p class="label mb-5 text-muted">Pricing</p>
           <h2 id="pricing-heading" class="display display-md text-balance text-ink">Free to start. Pro when you go long.</h2>
-          <p class="mt-6 max-w-xl text-base leading-relaxed text-muted">
+          <p class="mt-6 max-w-xl leading-relaxed text-muted">
             1 screenshot = 1 credit. 3 seconds of video = 1 credit. When credits run out, exports carry a small watermark.
           </p>
         </div>
@@ -880,7 +883,7 @@
         Build your scripted chat and preview it for free — nothing is recorded until you press Start.
       </p>
       <div class="mt-10 flex flex-col items-center justify-center gap-6 sm:flex-row sm:gap-10">
-        <a href="app/index.html" class="btn btn-primary h-12 px-8 text-base">
+        <a href="app/index.html" class="btn btn-primary h-12 px-8">
           Start Creating
           <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><use href="#i-arrow-right"/></svg>
         </a>
@@ -1365,6 +1368,7 @@
     drawer.classList.add('open');
     backdrop.classList.add('open');
     drawer.setAttribute('aria-hidden', 'false');
+    drawer.inert = false;
     backdrop.removeAttribute('aria-hidden');
     openBtns.forEach((b) => b.setAttribute('aria-expanded', 'true'));
     document.getElementById('closeProjectsDrawerBtn').focus();
@@ -1375,6 +1379,7 @@
     drawer.classList.remove('open');
     backdrop.classList.remove('open');
     drawer.setAttribute('aria-hidden', 'true');
+    drawer.inert = true; // keeps Tab out of the closed drawer
     backdrop.setAttribute('aria-hidden', 'true');
     openBtns.forEach((b) => b.setAttribute('aria-expanded', 'false'));
     document.body.style.overflow = '';

@@ -64,3 +64,29 @@ test('no page asks Google for fonts, and our own font files are published', () =
   assert.equal(files.length, 6);
   for (const f of files) assert.ok(fs.existsSync(path.join(dist, 'assets', f)), f);
 });
+
+test('every page has icons Google can read and the current share banner', () => {
+  const size = (f) => { // PNG header, or the JPEG frame header
+    const b = fs.readFileSync(path.join(dist, f));
+    if (b[0] === 0x89) return [b.readUInt32BE(16), b.readUInt32BE(20)];
+    let i = 2;
+    while (b[i + 1] < 0xc0 || b[i + 1] > 0xc2) i += 2 + b.readUInt16BE(i + 2);
+    return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+  };
+  assert.deepEqual(size('favicon-192.png'), [192, 192]);
+  assert.deepEqual(size('assets/share-banner.jpg'), [1200, 630]);
+  assert.deepEqual(size('assets/search-thumb.jpg'), [1200, 1200]);
+  for (const page of pages){
+    const html = read(page);
+    const icons = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(icons.length, 3, page);
+    for (const href of icons){
+      assert.match(href, /\.(ico|png)$/, page); // Google does not read SVG icons
+      const { pathname } = new URL(href, 'https://textingstudio.com/' + page);
+      assert.ok(fs.existsSync(path.join(dist, pathname)), page + ' ' + href);
+    }
+    if (/name="robots" content="noindex/.test(html)) continue;
+    for (const tag of ['property="og:image"', 'name="twitter:image"'])
+      assert.ok(html.includes(`<meta ${tag} content="https://textingstudio.com/assets/share-banner.jpg">`), page + ' ' + tag);
+  }
+});
