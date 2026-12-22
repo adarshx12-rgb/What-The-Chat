@@ -57,3 +57,10 @@ test('short addresses lead to real pages', () => {
     assert.equal(status, '301');
   }
 });
+
+test('no page asks Google for fonts, and our own font files are published', () => {
+  for (const page of pages) assert.doesNotMatch(read(page), /fonts\.(googleapis|gstatic)\.com/, page);
+  const files = [...read('assets/fonts.css').matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]);
+  assert.equal(files.length, 6);
+  for (const f of files) assert.ok(fs.existsSync(path.join(dist, 'assets', f)), f);
+});

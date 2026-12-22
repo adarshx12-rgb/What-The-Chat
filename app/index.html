@@ -23,9 +23,7 @@
 <meta name="twitter:image" content="https://textingstudio.com/assets/app-preview.jpg">
 <meta name="twitter:image:alt" content="Texting Studio editor and chat video preview">
 <script>try{if(localStorage.getItem('wtc-studio-theme')==='dark')document.documentElement.dataset.studioTheme='dark';}catch(e){}</script>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/fonts.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2325d366' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z'/%3E%3C/svg%3E">
 <style>
   /* Roboto: Google Fonts, SIL OFL 1.1; see assets/Roboto-LICENSE.txt. */
@@ -573,7 +571,7 @@
    * boxed windows with title bars, IBM Plex Mono labels, square corners,
    * hard offset shadows on primary actions only. Shell only — nothing here
    * touches the canvas. To revert, delete this whole block (and the
-   * Inter Tight / IBM Plex Mono <link> in <head>).
+   * assets/fonts.css <link> in <head>).
    * ===================================================================== */
   :root{
     --studio-bg:#09172e;
@@ -866,6 +864,8 @@
   .planCard{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--studio-border-strong);background:var(--studio-surface-raised);}
   .planCard h3{margin:0;font-size:14px;}
   .planPrice{margin:0;font:600 18px/1.2 var(--studio-mono);}
+  .renewNote{margin:0;font-size:13px;line-height:1.45;color:var(--studio-text);}
+  .renewNote a{color:inherit;}
   .planPrice small{font-size:12px;font-weight:400;color:var(--studio-text-secondary);}
   .planToggles{display:flex;flex-wrap:wrap;gap:8px;}
   .planTotal{margin:-4px 0 0;}
@@ -1204,6 +1204,8 @@
           <p class="planPrice" id="planPrice"></p>
           <p class="helperText planTotal" id="planTotal" hidden>Includes 18% GST</p>
           <p class="helperText" id="usdCardNote" hidden>Paying with an Indian card? Choose India as your country.</p>
+          <!-- Must stay right above the button: renewal terms have to be seen before paying. -->
+          <p class="renewNote" id="renewNote"><strong id="renewTerms"></strong> Cancel any time from this menu. <a href="../terms-and-conditions.html#credits" target="_blank" rel="noopener">Terms</a> · <a href="../refund-policy.html" target="_blank" rel="noopener">Refunds</a></p>
           <button type="button" class="btnPrimary btnBlock" id="upgradeBtn">Upgrade to Pro</button>
         </div>
         <div class="planCard" id="packCard">
@@ -5879,6 +5881,7 @@ function renderPlan(ent){
   const per = document.createElement('small');
   per.textContent = billingInterval === 'year' ? ' / year · save 33%' : ' / month';
   $('planPrice').replaceChildren(document.createTextNode((billingInterval === 'year' ? prices.year : prices.month)), per);
+  $('renewTerms').textContent = 'Renews automatically at ' + (billingInterval === 'year' ? prices.year + ' every year' : prices.month + ' every month') + ' until you cancel.';
   $('usdCardNote').hidden = !billingLoc.country || inr;
   $('planTotal').hidden = !inr;
   $('packTotal').hidden = !inr;

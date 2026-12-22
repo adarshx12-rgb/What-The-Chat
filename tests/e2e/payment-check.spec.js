@@ -96,3 +96,15 @@ test('"Paid but not showing?" finds credits, and says so when there is nothing',
   await expect(btn).toBeEnabled();
   if (process.env.SHOT_DIR) await page.screenshot({ path: process.env.SHOT_DIR + '/check.png' });
 });
+
+test('the renewal terms are shown above Upgrade and follow the chosen period', async ({ page }) => {
+  await studio(page, { onCheck: () => [{ ok: true, pending: false }] });
+  const terms = page.locator('#renewTerms');
+  await page.click('[data-interval="month"]');
+  await expect(terms).toHaveText('Renews automatically at ₹199 every month until you cancel.');
+  await page.click('[data-interval="year"]');
+  await expect(terms).toHaveText('Renews automatically at ₹1,599 every year until you cancel.');
+  await expect(terms).toBeVisible();
+  const [note, btn] = [await page.locator('#renewNote').boundingBox(), await page.locator('#upgradeBtn').boundingBox()];
+  expect(note.y + note.height).toBeLessThanOrEqual(btn.y);
+});

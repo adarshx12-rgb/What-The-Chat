@@ -512,3 +512,10 @@ Spec `docs/superpowers/specs/2026-12-15-invoice-email-design.md`, setup in `DEPL
 - `scripts/build-site.mjs` (`withCleanLinks()`) rewrites `<a>` links in `dist/` to their final addresses (`about.html` to `/about`, `app/index.html` to `/app/`), because Pages redirects `.html`. Source links keep `.html` for `file://`. **JS that selects links by href must match both forms** (see the studio chooser in `index.html`).
 - Added `favicon.ico`, `apple-touch-icon.png`, `_redirects` (short addresses such as `/terms`), a hidden studio `<h1>` and `Disallow: /cdn-cgi/`. Update a page's `lastmod` in `sitemap.xml` when its content changes.
 - Test: `tests/unit/seo-build.test.js` builds `dist/` and fails on broken or redirected internal links.
+
+## Legal compliance pass (December 22 2026)
+
+- **Renewal terms** (`#renewNote` / `#renewTerms`, filled by `renderPlan()`) must stay visible directly above `#upgradeBtn`, with the chosen price and period (California auto-renewal law). The homepage Pro card says "Renews automatically until you cancel."
+- **Fonts are self-hosted:** `assets/fonts.css` + `assets/fonts/` (Inter Tight, IBM Plex Mono; latin and latin-ext, which holds ₹). Never link Google Fonts again: it sends visitors' IP addresses to Google. The CSP no longer allows it and a unit test fails on it. This replaces the older Google Fonts notes above.
+- **Privacy policy names Cloudflare Web Analytics** (Cloudflare adds it to live pages for real browsers; `curl` doesn't show it). Update the policy if analytics changes. Minimum age is 13 (terms and privacy policy).
+- Before any marketing email: add an unsubscribe link and a postal address. No session replay tools.
